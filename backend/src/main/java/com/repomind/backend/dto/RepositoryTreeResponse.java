@@ -3,15 +3,15 @@ package com.repomind.backend.dto;
 import java.util.List;
 
 /**
- * Response payload containing the filtered repository file tree and summary counts.
+ * Response payload summarizing the ingested repository and selected file paths.
  */
 public record RepositoryTreeResponse(
         String owner,
         String repository,
-        String branch,
+        String defaultBranch,
         int totalFiles,
         int filteredFiles,
-        boolean truncated,
-        List<RepositoryFileDto> files
+        List<String> selectedFiles,
+        String status
 ) {
 }

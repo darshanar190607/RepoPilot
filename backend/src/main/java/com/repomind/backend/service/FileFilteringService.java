@@ -9,45 +9,60 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Filters and prioritizes repository files for LLM analysis by excluding noisy
- * directories, binary/lock/oversized files, and non-source extensions, while
- * ranking high-signal project, infrastructure, backend, and frontend files first.
+ * Filters out noisy directories, lockfiles, binaries, real .env secrets, and oversized files,
+ * while prioritizing high-signal project, infrastructure, backend, and frontend files.
  */
 @Service
 public class FileFilteringService {
 
-    static final long MAX_FILE_SIZE_BYTES = 262_144L; // 256 KB
+    public static final long MAX_FILE_SIZE_BYTES = 200L * 1024L;
     static final int MAX_RETAINED_FILES = 500;
 
-    private static final Set<String> IGNORED_DIRECTORIES = Set.of(
-            ".git", "node_modules", "target", "build", "dist", ".next",
-            "coverage", "vendor", "__pycache__", ".idea", ".vscode",
-            ".gradle", ".mvn", ".venv", "venv", ".nuxt", "out"
+    private static final Set<String> EXCLUDED_DIRECTORIES = Set.of(
+            ".git",
+            ".idea",
+            ".vscode",
+            "node_modules",
+            "target",
+            "build",
+            "dist",
+            "out",
+            "vendor",
+            "__pycache__",
+            ".next",
+            ".venv",
+            "venv",
+            "coverage"
     );
 
-    private static final Set<String> IGNORED_FILENAMES = Set.of(
-            "package-lock.json", "yarn.lock", "pnpm-lock.yaml",
-            "cargo.lock", "gemfile.lock", "poetry.lock", "composer.lock",
-            ".ds_store", "thumbs.db"
-    );
-
-    private static final Set<String> IGNORED_EXTENSIONS = Set.of(
-            ".lock", ".png", ".jpg", ".jpeg", ".gif", ".pdf", ".zip", ".jar", ".class", ".exe",
-            ".svg", ".ico", ".webp", ".bmp", ".tar", ".gz", ".rar", ".7z",
-            ".war", ".ear", ".pyc", ".o", ".so", ".dll", ".dylib",
-            ".woff", ".woff2", ".ttf", ".eot", ".otf",
-            ".mp3", ".mp4", ".wav", ".avi", ".mov",
-            ".min.js", ".min.css", ".map", ".bin"
+    private static final Set<String> EXCLUDED_FILES = Set.of(
+            "package-lock.json",
+            "yarn.lock",
+            "pnpm-lock.yaml",
+            "poetry.lock",
+            "cargo.lock",
+            "composer.lock",
+            "gradle.lockfile"
     );
 
     private static final Set<String> ALLOWED_EXTENSIONS = Set.of(
-            ".java", ".kt", ".kts", ".groovy", ".scala",
-            ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".vue", ".svelte",
-            ".py", ".go", ".rs", ".rb", ".php", ".cs", ".cpp", ".c", ".h", ".hpp",
-            ".html", ".css", ".scss", ".sass", ".less",
-            ".sql", ".graphql", ".gql", ".proto",
-            ".tf", ".tfvars", ".yml", ".yaml", ".json", ".toml", ".xml", ".properties",
-            ".md", ".txt", ".sh", ".bash"
+            "java", "py", "js", "jsx", "ts", "tsx",
+            "html", "css", "scss",
+            "json", "xml", "yaml", "yml",
+            "properties", "md", "sql",
+            "go", "rs", "c", "cpp", "h", "hpp",
+            "cs", "php", "rb", "kt", "swift",
+            "sh", "dockerfile", "tf", "toml"
+    );
+
+    private static final Set<String> ALLOWED_SPECIAL_FILES = Set.of(
+            "dockerfile",
+            "makefile",
+            "jenkinsfile",
+            ".gitignore",
+            ".dockerignore",
+            ".env.example",
+            ".env.sample"
     );
 
     private static final Set<String> HIGH_PRIORITY_FILENAMES = Set.of(
@@ -67,55 +82,56 @@ public class FileFilteringService {
 
     public List<RepositoryFileDto> filterFiles(List<RepositoryFileDto> files) {
         return files.stream()
-                .filter(this::isRetainable)
+                .filter(this::isUsefulFile)
                 .sorted(Comparator.comparingInt(this::priorityScore).reversed()
                         .thenComparing(RepositoryFileDto::path))
                 .limit(MAX_RETAINED_FILES)
                 .toList();
     }
 
-    private boolean isRetainable(RepositoryFileDto file) {
+    private boolean isUsefulFile(RepositoryFileDto file) {
         if (!"blob".equals(file.type())) {
-            return false;
-        }
-        if (file.size() > MAX_FILE_SIZE_BYTES) {
             return false;
         }
         if (file.path() == null || file.path().isBlank()) {
             return false;
         }
-
-        String normalizedPath = file.path().toLowerCase(Locale.ROOT);
-        String[] segments = normalizedPath.split("/");
-        for (int i = 0; i < segments.length - 1; i++) {
-            if (IGNORED_DIRECTORIES.contains(segments[i])) {
-                return false;
-            }
-        }
-
-        String filename = segments[segments.length - 1];
-        if (IGNORED_FILENAMES.contains(filename)) {
+        if (file.size() <= 0 || file.size() > MAX_FILE_SIZE_BYTES) {
             return false;
         }
 
-        for (String ext : IGNORED_EXTENSIONS) {
-            if (filename.endsWith(ext)) {
+        String path = file.path().toLowerCase(Locale.ROOT);
+        String fileName = path.substring(path.lastIndexOf('/') + 1);
+
+        if (EXCLUDED_FILES.contains(fileName)) {
+            return false;
+        }
+
+        if (fileName.equals(".env")
+                || fileName.endsWith(".pem")
+                || fileName.endsWith(".key")
+                || fileName.contains("secret")
+                || fileName.contains("credentials")) {
+            return false;
+        }
+
+        String[] pathParts = path.split("/");
+        for (String part : pathParts) {
+            if (EXCLUDED_DIRECTORIES.contains(part)) {
                 return false;
             }
         }
 
-        return isAllowedFileType(filename);
-    }
-
-    private boolean isAllowedFileType(String filename) {
-        if (HIGH_PRIORITY_FILENAMES.contains(filename)) {
+        if (ALLOWED_SPECIAL_FILES.contains(fileName)) {
             return true;
         }
-        int dotIndex = filename.lastIndexOf('.');
-        if (dotIndex < 0) {
+
+        int dotIndex = fileName.lastIndexOf('.');
+        if (dotIndex == -1) {
             return false;
         }
-        String extension = filename.substring(dotIndex);
+
+        String extension = fileName.substring(dotIndex + 1);
         return ALLOWED_EXTENSIONS.contains(extension);
     }
 

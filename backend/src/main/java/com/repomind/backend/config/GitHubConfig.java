@@ -20,8 +20,8 @@ public class GitHubConfig {
     private String token;
 
     @Bean
-    public RestClient githubRestClient(RestClient.Builder builder) {
-        RestClient.Builder clientBuilder = builder
+    public RestClient githubRestClient() {
+        RestClient.Builder clientBuilder = RestClient.builder()
                 .baseUrl(baseUrl)
                 .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
                 .defaultHeader("X-GitHub-Api-Version", "2022-11-28")

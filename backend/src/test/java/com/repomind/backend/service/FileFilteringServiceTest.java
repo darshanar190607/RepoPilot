@@ -77,4 +77,27 @@ class FileFilteringServiceTest {
         assertEquals(FileFilteringService.MAX_RETAINED_FILES, result.size());
         assertFalse(result.isEmpty());
     }
+
+    @Test
+    void excludesRealEnvSecretsWhileRetainingSpecialFiles() {
+        List<RepositoryFileDto> input = List.of(
+                new RepositoryFileDto(".env", "blob", 120, "s1", "u1"),
+                new RepositoryFileDto(".env.local", "blob", 120, "s2", "u2"),
+                new RepositoryFileDto("certs/private.pem", "blob", 120, "s8", "u8"),
+                new RepositoryFileDto("certs/server.key", "blob", 120, "s9", "u9"),
+                new RepositoryFileDto("config/app-secret.yml", "blob", 120, "s10", "u10"),
+                new RepositoryFileDto("config/credentials.json", "blob", 120, "s11", "u11"),
+                new RepositoryFileDto(".env.example", "blob", 120, "s3", "u3"),
+                new RepositoryFileDto("Dockerfile", "blob", 200, "s4", "u4"),
+                new RepositoryFileDto("Makefile", "blob", 200, "s5", "u5"),
+                new RepositoryFileDto(".gitignore", "blob", 100, "s6", "u6"),
+                new RepositoryFileDto("empty.java", "blob", 0, "s7", "u7")
+        );
+
+        List<String> paths = filteringService.filterFiles(input).stream()
+                .map(RepositoryFileDto::path)
+                .toList();
+
+        assertEquals(List.of("Dockerfile", ".env.example", ".gitignore", "Makefile"), paths);
+    }
 }

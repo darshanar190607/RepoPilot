@@ -1,5 +1,6 @@
 package com.repomind.backend.service;
 
+import com.repomind.backend.dto.GitHubBlobResponse;
 import com.repomind.backend.exception.GitHubApiException;
 import com.repomind.backend.service.GitHubClientService.GitHubTreeResult;
 import org.junit.jupiter.api.BeforeEach;
@@ -10,6 +11,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -120,6 +125,78 @@ class GitHubClientServiceTest {
 
         assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
         assertTrue(ex.getMessage().contains("rate limit"));
+        server.verify();
+    }
+
+    @Test
+    void decodesBase64BlobContent() {
+        String rawText = "<project><name>spring-petclinic</name></project>";
+        String encodedWithNewline = Base64.getEncoder().encodeToString(rawText.getBytes(StandardCharsets.UTF_8));
+        String chunked = encodedWithNewline.substring(0, 12) + "\n" + encodedWithNewline.substring(12);
+
+        server.expect(requestTo("https://api.github.com/repos/spring-projects/spring-petclinic/git/blobs/blob-sha-1"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("""
+                        {
+                          "sha": "blob-sha-1",
+                          "size": %d,
+                          "encoding": "base64",
+                          "content": "%s"
+                        }
+                        """.formatted(rawText.length(), chunked.replace("\n", "\\n")), MediaType.APPLICATION_JSON));
+
+        Optional<String> content = gitHubClientService.getFileContent(
+                "spring-projects", "spring-petclinic", "blob-sha-1", 1024
+        );
+
+        assertTrue(content.isPresent());
+        assertEquals(rawText, content.get());
+        server.verify();
+    }
+
+    @Test
+    void skipsBlobExceedingMaxFileSize() {
+        server.expect(requestTo("https://api.github.com/repos/spring-projects/spring-petclinic/git/blobs/blob-sha-big"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("""
+                        {
+                          "sha": "blob-sha-big",
+                          "size": 500000,
+                          "encoding": "base64",
+                          "content": "SGVsbG8="
+                        }
+                        """, MediaType.APPLICATION_JSON));
+
+        Optional<String> oversized = gitHubClientService.getFileContent(
+                "spring-projects", "spring-petclinic", "blob-sha-big", 1024
+        );
+
+        assertTrue(oversized.isEmpty());
+        server.verify();
+    }
+
+    @Test
+    void fetchesRawGitHubBlobResponse() {
+        server.expect(requestTo("https://api.github.com/repos/octocat/hello-world/git/blobs/sha-xyz"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("""
+                        {
+                          "sha": "sha-xyz",
+                          "node_id": "MDQ6QmxvYjE=",
+                          "size": 12,
+                          "url": "https://api.github.com/repos/octocat/hello-world/git/blobs/sha-xyz",
+                          "content": "SGVsbG8gd29ybGQ=",
+                          "encoding": "base64"
+                        }
+                        """, MediaType.APPLICATION_JSON));
+
+        GitHubBlobResponse blob = gitHubClientService.fetchBlob("octocat", "hello-world", "sha-xyz");
+
+        assertEquals("sha-xyz", blob.sha());
+        assertEquals("MDQ6QmxvYjE=", blob.node_id());
+        assertEquals(12, blob.size());
+        assertEquals("base64", blob.encoding());
+        assertEquals("SGVsbG8gd29ybGQ=", blob.content());
         server.verify();
     }
 }

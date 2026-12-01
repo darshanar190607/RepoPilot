@@ -1,8 +1,11 @@
 package com.repomind.backend.service;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.repomind.backend.dto.GitHubBlobResponse;
 import com.repomind.backend.dto.RepositoryFileDto;
 import com.repomind.backend.exception.GitHubApiException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Service;
@@ -12,7 +15,10 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Supplier;
 
 /**
@@ -21,6 +27,8 @@ import java.util.function.Supplier;
  */
 @Service
 public class GitHubClientService {
+
+    private static final Logger log = LoggerFactory.getLogger(GitHubClientService.class);
 
     private final RestClient githubRestClient;
 
@@ -53,6 +61,10 @@ public class GitHubClientService {
 
         // 4. Call the recursive Git Trees API
         GitHubTreeResponse treeResponse = getRecursiveTree(coords.owner(), coords.repo(), treeSha);
+        if (treeResponse.truncated()) {
+            log.warn("GitHub recursive tree response was truncated for {}/{} on branch {}",
+                    coords.owner(), coords.repo(), branch);
+        }
 
         List<RepositoryFileDto> files = treeResponse.tree().stream()
                 .map(item -> new RepositoryFileDto(
@@ -124,6 +136,47 @@ public class GitHubClientService {
             throw new GitHubApiException(HttpStatus.BAD_GATEWAY, "GitHub API returned an empty tree response");
         }
         return response;
+    }
+
+    /**
+     * Fetches a raw blob payload from the GitHub Git Blobs API using the injected {@link RestClient}.
+     */
+    public GitHubBlobResponse fetchBlob(String owner, String repository, String sha) {
+        return executeGitHubCall(
+                () -> githubRestClient.get()
+                        .uri("/repos/{owner}/{repo}/git/blobs/{sha}", owner, repository, sha)
+                        .retrieve()
+                        .body(GitHubBlobResponse.class),
+                "blob " + sha + " of " + owner + "/" + repository
+        );
+    }
+
+    /**
+     * Retrieves a blob from the GitHub Git Blobs API, enforces {@code maxFileSizeBytes},
+     * and decodes Base64 content into UTF-8 text.
+     */
+    public Optional<String> getFileContent(String owner, String repo, String fileSha, long maxFileSizeBytes) {
+        GitHubBlobResponse blob = fetchBlob(owner, repo, fileSha);
+
+        if (blob == null || blob.content() == null) {
+            return Optional.empty();
+        }
+        if (blob.size() != null && blob.size() > maxFileSizeBytes) {
+            return Optional.empty();
+        }
+
+        if ("base64".equalsIgnoreCase(blob.encoding())) {
+            byte[] decoded = Base64.getMimeDecoder().decode(blob.content());
+            if (decoded.length > maxFileSizeBytes) {
+                return Optional.empty();
+            }
+            return Optional.of(new String(decoded, StandardCharsets.UTF_8));
+        }
+
+        if (blob.content().getBytes(StandardCharsets.UTF_8).length > maxFileSizeBytes) {
+            return Optional.empty();
+        }
+        return Optional.of(blob.content());
     }
 
     // 5. Centralized GitHub API error handling
