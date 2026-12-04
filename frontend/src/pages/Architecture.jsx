@@ -1,17 +1,8 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
-import {
-  FileCode2,
-  Download,
-  ArrowDown,
-  Database,
-  Server,
-  Monitor,
-  Container,
-  Globe,
-  Layers
-} from "lucide-react";
+import { FileCode2, Download, Layers } from "lucide-react";
 import { getAnalysisHistory } from "../services/repositoryService";
+import MermaidDiagram from "../components/architecture/MermaidDiagram";
 
 const TABS = ["Overview", "API Endpoints", "Components", "Data Flow"];
 
@@ -49,7 +40,7 @@ function Architecture() {
   const handleExportDiagram = () => {
     const content =
       analysis?.mermaidDiagram ||
-      "graph TD\n  A[Frontend] --> B[Spring Boot API]\n  B --> C[Database]";
+      "flowchart TB\n  Client --> Backend\n  Backend --> Database";
     const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -90,7 +81,7 @@ function Architecture() {
           className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-[#172B3A] transition hover:bg-slate-50 dark:border-slate-700 dark:bg-[#172338] dark:text-slate-200 dark:hover:bg-slate-800"
         >
           <Download size={14} />
-          Export Diagram
+          Export Diagram (.mmd)
         </button>
       </div>
 
@@ -135,85 +126,14 @@ function Architecture() {
         {/* Right Panel */}
         <div className="rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-8 dark:border-slate-800 dark:bg-[#172338]">
           {activeTab === "Overview" && (
-            <div className="flex flex-col items-center space-y-5">
+            <div className="space-y-5">
               {analysis?.architecture?.explanation && (
-                <p className="w-full text-sm leading-relaxed text-[#64748B] dark:text-slate-300">
+                <p className="text-sm leading-relaxed text-[#64748B] dark:text-slate-300">
                   {analysis.architecture.explanation}
                 </p>
               )}
 
-              <div className="flex w-full max-w-xl flex-col items-center gap-3">
-                <div className="flex w-64 items-center justify-center gap-2.5 rounded-2xl border border-blue-200 bg-blue-50 px-5 py-3.5 text-center shadow-xs dark:border-blue-800/60 dark:bg-blue-950/50">
-                  <Monitor size={18} className="text-[#2878C8]" />
-                  <div>
-                    <p className="text-sm font-bold text-[#172B3A] dark:text-white">
-                      Frontend Client
-                    </p>
-                    <p className="text-[11px] text-[#64748B] dark:text-slate-400">
-                      {analysis?.techStack?.frontend?.join(", ") || "React + Vite"}
-                    </p>
-                  </div>
-                </div>
-
-                <ArrowDown size={20} className="text-[#2878C8]" />
-
-                <div className="flex w-64 items-center justify-center gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-3.5 text-center shadow-xs dark:border-emerald-800/60 dark:bg-emerald-950/40">
-                  <Server size={18} className="text-[#35A58A]" />
-                  <div>
-                    <p className="text-sm font-bold text-[#172B3A] dark:text-white">
-                      Backend / API Layer
-                    </p>
-                    <p className="text-[11px] text-[#64748B] dark:text-slate-400">
-                      {analysis?.techStack?.backend?.join(", ") || "Spring Boot REST"}
-                    </p>
-                  </div>
-                </div>
-
-                <ArrowDown size={20} className="text-[#2878C8]" />
-
-                <div className="grid w-full gap-3 sm:grid-cols-3">
-                  <div className="flex flex-col items-center rounded-2xl border border-slate-200 bg-[#F4F7FA] p-4 text-center dark:border-slate-700 dark:bg-[#111C30]">
-                    <Database size={18} className="mb-1.5 text-[#2878C8]" />
-                    <p className="text-xs font-bold text-[#172B3A] dark:text-white">
-                      Database
-                    </p>
-                    <p className="text-[11px] text-[#64748B] dark:text-slate-400">
-                      {analysis?.techStack?.database?.join(", ") || "MySQL / Postgres"}
-                    </p>
-                  </div>
-
-                  <div className="flex flex-col items-center rounded-2xl border border-slate-200 bg-[#F4F7FA] p-4 text-center dark:border-slate-700 dark:bg-[#111C30]">
-                    <Container size={18} className="mb-1.5 text-[#35A58A]" />
-                    <p className="text-xs font-bold text-[#172B3A] dark:text-white">
-                      DevOps / Runtime
-                    </p>
-                    <p className="text-[11px] text-[#64748B] dark:text-slate-400">
-                      {analysis?.techStack?.devops?.join(", ") || "Docker Containers"}
-                    </p>
-                  </div>
-
-                  <div className="flex flex-col items-center rounded-2xl border border-slate-200 bg-[#F4F7FA] p-4 text-center dark:border-slate-700 dark:bg-[#111C30]">
-                    <Globe size={18} className="mb-1.5 text-amber-500" />
-                    <p className="text-xs font-bold text-[#172B3A] dark:text-white">
-                      Cloud & AI
-                    </p>
-                    <p className="text-[11px] text-[#64748B] dark:text-slate-400">
-                      {analysis?.techStack?.cloud?.join(", ") || "Cloudflare Workers AI"}
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {analysis?.mermaidDiagram && (
-                <div className="w-full rounded-xl border border-slate-200 bg-[#F4F7FA] p-4 dark:border-slate-700 dark:bg-[#111C30]">
-                  <p className="mb-2 text-xs font-semibold text-[#172B3A] dark:text-white">
-                    Mermaid Architecture Definition
-                  </p>
-                  <pre className="overflow-x-auto text-[11px] text-[#173B57] dark:text-blue-300">
-                    {analysis.mermaidDiagram}
-                  </pre>
-                </div>
-              )}
+              <MermaidDiagram chart={analysis?.mermaidDiagram} />
             </div>
           )}
 
