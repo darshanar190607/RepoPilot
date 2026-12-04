@@ -4,6 +4,7 @@ import com.repomind.backend.model.RepoAnalysis;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -14,4 +15,6 @@ import java.util.UUID;
 public interface RepoAnalysisRepository extends JpaRepository<RepoAnalysis, UUID> {
 
     Optional<RepoAnalysis> findFirstByRepoUrlOrderByCreatedAtDesc(String repoUrl);
+
+    List<RepoAnalysis> findAllByOrderByCreatedAtDesc();
 }
