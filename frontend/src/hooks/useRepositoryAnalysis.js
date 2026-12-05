@@ -49,6 +49,32 @@ export default function useRepositoryAnalysis() {
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
 
+  const validate = async (repoUrl, branch) => {
+    const trimmed = (repoUrl || "").trim();
+    const validationError = validateGitHubUrl(trimmed);
+    if (validationError) {
+      setError(validationError);
+      return null;
+    }
+
+    setLoading(true);
+    setError(null);
+    setIngestResult(null);
+
+    try {
+      setLoadingMessage("Validating GitHub repository and fetching metadata...");
+      const ingested = await ingestRepository(trimmed, (branch || "").trim());
+      setIngestResult(ingested);
+      return ingested;
+    } catch (err) {
+      setError(normalizeErrorMessage(err));
+      return null;
+    } finally {
+      setLoading(false);
+      setLoadingMessage("");
+    }
+  };
+
   const analyze = async (repoUrl, branch) => {
     const trimmed = (repoUrl || "").trim();
     const validationError = validateGitHubUrl(trimmed);
@@ -89,6 +115,7 @@ export default function useRepositoryAnalysis() {
     ingestResult,
     result,
     error,
+    validate,
     analyze
   };
 }

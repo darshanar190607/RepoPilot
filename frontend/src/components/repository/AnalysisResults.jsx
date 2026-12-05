@@ -1,18 +1,13 @@
-import {
-  CheckCircle2,
-  FileCode2,
-  MessageSquareCode,
-  Layers,
-  Server,
-  Download,
-  Network
-} from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { FileCode2, MessageSquareCode, Layers, Server } from "lucide-react";
 import TechnologyStack from "./TechnologyStack";
+import AnalysisHeader from "../analysis/AnalysisHeader";
+import AnalysisOverview from "../analysis/AnalysisOverview";
+import ScoreCard from "../analysis/ScoreCard";
+import SeverityChart from "../analysis/SeverityChart";
+import FindingCard from "../analysis/FindingCard";
+import RecommendationList from "../analysis/RecommendationList";
 
 export default function AnalysisResults({ result, repoUrl }) {
-  const navigate = useNavigate();
-
   if (!result) return null;
 
   const handleDownloadReport = () => {
@@ -34,93 +29,35 @@ export default function AnalysisResults({ result, repoUrl }) {
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
-      {/* Overview */}
-      <div className="rounded-2xl border border-emerald-200 bg-white p-6 dark:border-emerald-900/50 dark:bg-[#172338]">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <CheckCircle2 size={20} className="text-[#35A58A]" />
-            <div>
-              <h2 className="text-lg font-bold text-[#172B3A] dark:text-white">
-                Analysis Completed
-              </h2>
-              {repoUrl && (
-                <p className="text-xs text-[#64748B] dark:text-slate-400">
-                  {repoUrl}
-                </p>
-              )}
-            </div>
-          </div>
+      <AnalysisHeader
+        repoUrl={repoUrl}
+        result={result}
+        onDownload={handleDownloadReport}
+      />
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleDownloadReport}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-[#172B3A] transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-            >
-              <Download size={14} />
-              Download Report
-            </button>
+      <ScoreCard score={result.overallScore} />
 
-            <button
-              type="button"
-              onClick={() =>
-                navigate("/architecture", { state: { result, repoUrl } })
-              }
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#2878C8] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#1f65ac]"
-            >
-              <Network size={14} />
-              View Architecture
-            </button>
-          </div>
-        </div>
+      <AnalysisOverview result={result} />
 
-        {result.projectOverview && (
-          <div className="mt-4">
-            <h3 className="mb-1 text-xs font-semibold uppercase tracking-wider text-[#64748B] dark:text-slate-400">
-              Code Understanding & Overview
-            </h3>
-            <p className="text-sm leading-relaxed text-[#172B3A] dark:text-slate-200">
-              {result.projectOverview}
-            </p>
-          </div>
-        )}
-
-        {result.problemStatement && (
-          <p className="mt-3 text-xs leading-relaxed text-[#64748B] dark:text-slate-400">
-            <span className="font-semibold text-[#173B57] dark:text-slate-300">
-              Problem Statement:{" "}
-            </span>
-            {result.problemStatement}
-          </p>
-        )}
-
-        {Array.isArray(result.keyFeatures) && result.keyFeatures.length > 0 && (
-          <div className="mt-4">
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#64748B] dark:text-slate-400">
-              Key Features
-            </h3>
-            <ul className="grid gap-2 sm:grid-cols-2">
-              {result.keyFeatures.map((feature, idx) => (
-                <li
-                  key={`${feature}-${idx}`}
-                  className="flex items-start gap-2 rounded-xl bg-[#F4F7FA] px-3 py-2 text-xs text-[#172B3A] dark:bg-[#111C30] dark:text-slate-200"
-                >
-                  <CheckCircle2
-                    size={14}
-                    className="mt-0.5 shrink-0 text-[#35A58A]"
-                  />
-                  <span>{feature}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </div>
-
-      {/* Technology Stack */}
       <TechnologyStack techStack={result.techStack} />
 
-      {/* Architecture Summary */}
+      <SeverityChart findings={result.findings} />
+
+      {Array.isArray(result.findings) && result.findings.length > 0 && (
+        <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#172338]">
+          <h3 className="text-sm font-semibold text-[#172B3A] dark:text-white">
+            Findings ({result.findings.length})
+          </h3>
+          <div className="space-y-2.5">
+            {result.findings.map((finding, idx) => (
+              <FindingCard key={idx} finding={finding} />
+            ))}
+          </div>
+        </div>
+      )}
+
+      <RecommendationList recommendations={result.recommendations} />
+
       {result.architecture && (
         <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#172338]">
           <div className="mb-3 flex items-center gap-2">
@@ -155,7 +92,6 @@ export default function AnalysisResults({ result, repoUrl }) {
         </div>
       )}
 
-      {/* API Endpoints */}
       {Array.isArray(result.apiEndpoints) && result.apiEndpoints.length > 0 && (
         <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#172338]">
           <div className="mb-3 flex items-center gap-2">
@@ -189,7 +125,6 @@ export default function AnalysisResults({ result, repoUrl }) {
         </div>
       )}
 
-      {/* Important Files */}
       {Array.isArray(result.importantFiles) && result.importantFiles.length > 0 && (
         <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#172338]">
           <div className="mb-3 flex items-center gap-2">
@@ -211,7 +146,6 @@ export default function AnalysisResults({ result, repoUrl }) {
         </div>
       )}
 
-      {/* AI Questions & Insights */}
       {questions.length > 0 && (
         <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#172338]">
           <div className="mb-3 flex items-center gap-2">

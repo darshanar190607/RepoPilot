@@ -1,4 +1,4 @@
-import { ArrowRight, Code2, GitBranch } from "lucide-react";
+import { ArrowRight, Code2, GitBranch, ShieldCheck } from "lucide-react";
 
 const POPULAR_REPOS = [
   "facebook/react",
@@ -11,6 +11,7 @@ function RepositoryInput({
   branch,
   onChange,
   onBranchChange,
+  onValidate,
   onSubmit,
   isLoading
 }) {
@@ -19,7 +20,7 @@ function RepositoryInput({
   };
 
   return (
-    <div className="mx-auto max-w-3xl rounded-2xl border border-slate-200 bg-white p-6 sm:p-10 text-center shadow-xs dark:border-slate-800 dark:bg-[#172338]">
+    <div className="mx-auto max-w-4xl rounded-2xl border border-slate-200 bg-white p-6 sm:p-10 text-center shadow-xs dark:border-slate-800 dark:bg-[#172338]">
       <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-[#2878C8] dark:bg-blue-950/60 dark:text-blue-400">
         <Code2 size={24} />
       </div>
@@ -28,7 +29,7 @@ function RepositoryInput({
         Analyze a Repository
       </h1>
       <p className="mt-1.5 text-sm text-[#64748B] dark:text-slate-400">
-        Paste a GitHub URL to get started
+        Paste a GitHub URL to validate metadata or run full AI analysis
       </p>
 
       <form
@@ -55,6 +56,16 @@ function RepositoryInput({
             className="w-full bg-transparent text-xs text-[#172B3A] placeholder:text-[#64748B] outline-none dark:text-white"
           />
         </div>
+
+        <button
+          type="button"
+          onClick={onValidate}
+          disabled={isLoading}
+          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-[#172B3A] transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-[#111C30] dark:text-slate-200 dark:hover:bg-slate-800"
+        >
+          <ShieldCheck size={16} className="text-[#35A58A]" />
+          Validate
+        </button>
 
         <button
           type="submit"

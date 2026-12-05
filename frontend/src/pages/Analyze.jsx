@@ -39,6 +39,7 @@ function Analyze() {
     ingestResult,
     result,
     error,
+    validate,
     analyze
   } = useRepositoryAnalysis();
 
@@ -54,6 +55,7 @@ function Analyze() {
         branch={branch}
         onChange={setRepoUrl}
         onBranchChange={setBranch}
+        onValidate={() => validate(repoUrl.trim(), branch.trim())}
         onSubmit={handleAnalyze}
         isLoading={loading}
       />
@@ -68,7 +70,7 @@ function Analyze() {
       )}
 
       {error && (
-        <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-4 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300">
+        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-4 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300">
           <div className="flex items-start gap-3">
             <AlertCircle size={18} className="mt-0.5 shrink-0" />
             <div>
@@ -92,7 +94,7 @@ function Analyze() {
 
       <AnalysisResults result={result} repoUrl={repoUrl.trim()} />
 
-      <section className="mx-auto grid max-w-3xl gap-4 sm:grid-cols-3">
+      <section className="mx-auto grid max-w-4xl gap-4 sm:grid-cols-3">
         {FEATURES.map((item) => {
           const Icon = item.icon;
           return (
