@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { GitBranch, FolderGit, Clock, Activity } from "lucide-react";
+import { GitBranch, FolderGit, CheckCircle2, XCircle } from "lucide-react";
 import WelcomeBanner from "../components/dashboard/WelcomeBanner";
 import StatCard from "../components/dashboard/StatCard";
 import RecentAnalyses from "../components/dashboard/RecentAnalyses";
@@ -10,6 +10,7 @@ import { getAnalysisHistory } from "../services/repositoryService";
 
 function Dashboard() {
   const [history, setHistory] = useState([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
@@ -19,53 +20,53 @@ function Dashboard() {
           setHistory(data);
         }
       })
-      .catch(() => {
-        // Fallback to demo counts if backend is offline
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoading(false);
       });
     return () => {
       active = false;
     };
   }, []);
 
-  const totalCount = history.length > 0 ? String(history.length) : "128";
-  const completedCount =
-    history.length > 0
-      ? `${Math.round(
-          (history.filter((h) => (h.status || "COMPLETED") === "COMPLETED").length /
-            history.length) *
-            100
-        )}%`
-      : "96%";
+  const totalCount = history.length;
+  const completedCount = history.filter(
+    (h) => (h.status || "COMPLETED").toUpperCase() === "COMPLETED"
+  ).length;
+  const failedCount = history.filter(
+    (h) => (h.status || "").toUpperCase() === "FAILED"
+  ).length;
+  const successRate =
+    totalCount > 0 ? `${Math.round((completedCount / totalCount) * 100)}%` : "0%";
 
   const stats = [
     {
       title: "Repositories Analyzed",
-      value: totalCount,
-      description: "Total analyzed repositories",
-      icon: GitBranch,
-      trend: "+24%"
+      value: loading ? "..." : String(totalCount),
+      description: "Total persisted analyses",
+      icon: GitBranch
     },
     {
-      title: "Projects Explored",
-      value: totalCount,
-      description: "Unique repositories",
-      icon: FolderGit,
-      trend: "+32%"
+      title: "Completed Analyses",
+      value: loading ? "..." : String(completedCount),
+      description: "Successfully processed",
+      icon: CheckCircle2
     },
     {
-      title: "Average Analysis Time",
-      value: "3.2s",
-      description: "Average processing time",
-      icon: Clock
+      title: "Failed Analyses",
+      value: loading ? "..." : String(failedCount),
+      description: "Errors encountered",
+      icon: XCircle
     },
     {
-      title: "Successful Analyses",
-      value: completedCount,
-      description: "Based on completed jobs",
-      icon: Activity,
-      trend: "+2%"
+      title: "Success Rate",
+      value: loading ? "..." : successRate,
+      description: "Based on persisted jobs",
+      icon: FolderGit
     }
   ];
+
+  const latestAnalysis = history.find((item) => item.result) || history[0] || null;
 
   return (
     <div className="space-y-6">
@@ -79,11 +80,11 @@ function Dashboard() {
 
       <section className="grid gap-5 lg:grid-cols-3">
         <RecentAnalyses items={history} />
-        <RepositoryOverview />
-        <ActivityChart />
+        <RepositoryOverview latestAnalysis={latestAnalysis} />
+        <ActivityChart history={history} />
       </section>
 
-      <QuickInsights />
+      <QuickInsights history={history} />
     </div>
   );
 }

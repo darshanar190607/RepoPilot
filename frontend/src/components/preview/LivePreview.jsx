@@ -1,8 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Play, AlertCircle } from "lucide-react";
 import PreviewToolbar from "./PreviewToolbar";
 import PreviewFrame from "./PreviewFrame";
-import { startPreview, stopPreview } from "../../services/previewService";
+import {
+  startPreview,
+  stopPreview,
+  getPreviewStatus
+} from "../../services/previewService";
 
 function LivePreview() {
   const [repoInput, setRepoInput] = useState("");
@@ -14,6 +18,24 @@ function LivePreview() {
   const [previewUrl, setPreviewUrl] = useState("http://localhost:5173/demo-preview");
   const [statusMessage, setStatusMessage] = useState("");
   const [isLaunching, setIsLaunching] = useState(false);
+
+  useEffect(() => {
+    if (!previewId || isDemo || !isRunning) return;
+
+    const timer = setInterval(async () => {
+      try {
+        const statusData = await getPreviewStatus(previewId);
+        if (statusData?.status === "STOPPED") {
+          setIsRunning(false);
+          setStatusMessage(statusData.message || "Preview container stopped.");
+        }
+      } catch {
+        // Ignore transient polling errors
+      }
+    }, 10000);
+
+    return () => clearInterval(timer);
+  }, [previewId, isDemo, isRunning]);
 
   const handleLaunchDocker = async (e) => {
     e.preventDefault();
@@ -31,7 +53,9 @@ function LivePreview() {
         setIsDemo(false);
         setIsRunning(true);
         setRefreshKey((prev) => prev + 1);
-        setStatusMessage(`${data.framework || "App"} running in Docker (${data.previewUrl})`);
+        setStatusMessage(
+          `${data.framework || "App"} running in Docker (${data.previewUrl})`
+        );
       } else {
         setStatusMessage(data.message || `Preview status: ${data.status}`);
       }

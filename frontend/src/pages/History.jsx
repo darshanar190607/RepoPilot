@@ -1,5 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, Trash2, FolderGit2, Search, AlertCircle } from "lucide-react";
+import {
+  ArrowRight,
+  Trash2,
+  FolderGit2,
+  Search,
+  AlertCircle,
+  Download,
+  ChevronLeft,
+  ChevronRight
+} from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import EmptyState from "../components/common/EmptyState";
 import Loader from "../components/common/Loader";
@@ -8,12 +17,12 @@ import {
   deleteAnalysisById
 } from "../services/repositoryService";
 
+const PAGE_SIZE = 5;
+
 function formatDate(isoString) {
   if (!isoString) return "Recently";
   const date = new Date(isoString);
-  return Number.isNaN(date.getTime())
-    ? "Recently"
-    : date.toLocaleString();
+  return Number.isNaN(date.getTime()) ? "Recently" : date.toLocaleString();
 }
 
 function extractTags(result) {
@@ -27,6 +36,8 @@ function History() {
   const [records, setRecords] = useState([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
+  const [sortOrder, setSortOrder] = useState("newest");
+  const [page, setPage] = useState(1);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -59,7 +70,7 @@ function History() {
   }, []);
 
   const filteredRecords = useMemo(() => {
-    return records.filter((item) => {
+    const filtered = records.filter((item) => {
       const name = (item.repoName || item.repoUrl || "").toLowerCase();
       const matchesSearch = name.includes(searchTerm.toLowerCase());
       const itemStatus = (item.status || "COMPLETED").toUpperCase();
@@ -67,7 +78,20 @@ function History() {
         statusFilter === "ALL" || itemStatus === statusFilter;
       return matchesSearch && matchesStatus;
     });
-  }, [records, searchTerm, statusFilter]);
+
+    return [...filtered].sort((a, b) => {
+      const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return sortOrder === "newest" ? timeB - timeA : timeA - timeB;
+    });
+  }, [records, searchTerm, statusFilter, sortOrder]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredRecords.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const pagedRecords = filteredRecords.slice(
+    (currentPage - 1) * PAGE_SIZE,
+    currentPage * PAGE_SIZE
+  );
 
   const handleDelete = async (id) => {
     try {
@@ -82,40 +106,67 @@ function History() {
     }
   };
 
+  const handleDownload = (item) => {
+    const blob = new Blob([JSON.stringify(item.result || item, null, 2)], {
+      type: "application/json"
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${(item.repoName || "repomind").replace(/[^\w.-]+/g, "_")}-report.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold text-[#172B3A] dark:text-white">
-            Analysis History
-          </h1>
-          <p className="mt-1 text-sm text-[#64748B] dark:text-slate-400">
-            View your previous repository analyses stored in the database
-          </p>
-        </div>
+      <div>
+        <h1 className="text-3xl font-bold text-[#172B3A] dark:text-white">
+          Analysis History
+        </h1>
+        <p className="mt-1 text-sm text-[#64748B] dark:text-slate-400">
+          View, filter, and download your persisted repository analyses
+        </p>
       </div>
 
-      {/* Search & Status Filter */}
+      {/* Search, Filter, & Sort */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex max-w-md flex-1 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 dark:border-slate-700 dark:bg-[#172338]">
           <Search size={16} className="text-[#64748B]" />
           <input
             value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            onChange={(e) => {
+              setSearchTerm(e.target.value);
+              setPage(1);
+            }}
             placeholder="Filter by repository name or URL..."
             className="w-full bg-transparent text-xs text-[#172B3A] outline-none dark:text-white"
           />
         </div>
 
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-[#172B3A] outline-none dark:border-slate-700 dark:bg-[#172338] dark:text-white"
-        >
-          <option value="ALL">All Statuses</option>
-          <option value="COMPLETED">Completed</option>
-          <option value="FAILED">Failed</option>
-        </select>
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setPage(1);
+            }}
+            className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-[#172B3A] outline-none dark:border-slate-700 dark:bg-[#172338] dark:text-white"
+          >
+            <option value="ALL">All Statuses</option>
+            <option value="COMPLETED">Completed</option>
+            <option value="FAILED">Failed</option>
+          </select>
+
+          <select
+            value={sortOrder}
+            onChange={(e) => setSortOrder(e.target.value)}
+            className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-[#172B3A] outline-none dark:border-slate-700 dark:bg-[#172338] dark:text-white"
+          >
+            <option value="newest">Newest First</option>
+            <option value="oldest">Oldest First</option>
+          </select>
+        </div>
       </div>
 
       {error && (
@@ -127,7 +178,7 @@ function History() {
 
       {isLoading ? (
         <Loader message="Loading analysis history..." />
-      ) : filteredRecords.length === 0 ? (
+      ) : pagedRecords.length === 0 ? (
         <EmptyState
           title="No Analysis History"
           description="Your analyzed GitHub repositories will appear here once you run an analysis."
@@ -143,7 +194,7 @@ function History() {
         />
       ) : (
         <div className="space-y-3">
-          {filteredRecords.map((item) => {
+          {pagedRecords.map((item) => {
             const tags = extractTags(item.result);
             return (
               <div
@@ -165,7 +216,7 @@ function History() {
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex flex-wrap items-center gap-2">
                   <div className="flex flex-wrap gap-1.5">
                     {tags.map((tag) => (
                       <span
@@ -192,6 +243,15 @@ function History() {
 
                   <button
                     type="button"
+                    onClick={() => handleDownload(item)}
+                    aria-label="Download report"
+                    className="rounded-xl border border-slate-200 p-2 text-[#172B3A] transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                  >
+                    <Download size={15} />
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => handleDelete(item.id)}
                     aria-label="Delete analysis"
                     className="rounded-xl border border-slate-200 p-2 text-rose-600 transition hover:bg-rose-50 dark:border-slate-700 dark:text-rose-400 dark:hover:bg-rose-950/40"
@@ -202,6 +262,34 @@ function History() {
               </div>
             );
           })}
+
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between pt-2 text-xs text-[#64748B] dark:text-slate-400">
+              <span>
+                Page {currentPage} of {totalPages}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={currentPage <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 font-semibold disabled:opacity-40 dark:border-slate-700"
+                >
+                  <ChevronLeft size={14} />
+                  Prev
+                </button>
+                <button
+                  type="button"
+                  disabled={currentPage >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 font-semibold disabled:opacity-40 dark:border-slate-700"
+                >
+                  Next
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

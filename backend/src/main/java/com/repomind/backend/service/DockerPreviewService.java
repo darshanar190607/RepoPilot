@@ -64,6 +64,7 @@ public class DockerPreviewService {
                         "docker", "run", "-d", "--rm",
                         "--name", containerName,
                         "--memory=512m", "--cpus=1", "--pids-limit=128",
+                        "--security-opt=no-new-privileges",
                         "-p", hostPort + ":5173",
                         "-v", tempDir.toAbsolutePath() + ":/app",
                         "-w", "/app",
@@ -76,6 +77,7 @@ public class DockerPreviewService {
                         "docker", "run", "-d", "--rm",
                         "--name", containerName,
                         "--memory=256m", "--cpus=0.5", "--pids-limit=64",
+                        "--cap-drop=ALL", "--security-opt=no-new-privileges",
                         "-p", hostPort + ":80",
                         "-v", tempDir.toAbsolutePath() + ":/usr/share/nginx/html:ro",
                         "nginx:alpine"

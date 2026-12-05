@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Sun, Moon, Monitor, Server, Bell, Info, Check } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
+import BackendStatus from "../components/BackendStatus";
 
 const SECTIONS = [
   { id: "appearance", label: "Appearance", icon: Sun },
@@ -188,8 +189,9 @@ function Settings() {
                 Backend endpoint configured via <code className="font-mono">VITE_API_BASE_URL</code>:
               </p>
               <div className="rounded-xl border border-slate-200 bg-[#F4F7FA] px-4 py-3 font-mono text-xs text-[#173B57] dark:border-slate-700 dark:bg-[#111C30] dark:text-blue-300">
-                {import.meta.env.VITE_API_BASE_URL || "http://localhost:8080/api/v1"}
+                {import.meta.env.VITE_API_BASE_URL || "/api/v1"}
               </div>
+              <BackendStatus />
             </div>
           )}
 

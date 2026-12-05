@@ -7,6 +7,7 @@ import {
   RotateCcw
 } from "lucide-react";
 import RepositoryInput from "../components/repository/RepositoryInput";
+import GitHubMetadataCard from "../components/repository/GitHubMetadataCard";
 import AnalysisResults from "../components/repository/AnalysisResults";
 import Loader from "../components/common/Loader";
 import useRepositoryAnalysis from "../hooks/useRepositoryAnalysis";
@@ -31,24 +32,39 @@ const FEATURES = [
 
 function Analyze() {
   const [repoUrl, setRepoUrl] = useState("");
-  const { loading, result, error, analyze } = useRepositoryAnalysis();
+  const [branch, setBranch] = useState("");
+  const {
+    loading,
+    loadingMessage,
+    ingestResult,
+    result,
+    error,
+    analyze
+  } = useRepositoryAnalysis();
 
   const handleAnalyze = async (e) => {
     e.preventDefault();
-    await analyze(repoUrl.trim());
+    await analyze(repoUrl.trim(), branch.trim());
   };
 
   return (
     <div className="space-y-6">
       <RepositoryInput
         repoUrl={repoUrl}
+        branch={branch}
         onChange={setRepoUrl}
+        onBranchChange={setBranch}
         onSubmit={handleAnalyze}
         isLoading={loading}
       />
 
       {loading && (
-        <Loader message="Analyzing repository — Extracting repository context and generating insights..." />
+        <Loader
+          message={
+            loadingMessage ||
+            "Analyzing repository — Extracting repository context and generating insights..."
+          }
+        />
       )}
 
       {error && (
@@ -63,7 +79,7 @@ function Analyze() {
 
           <button
             type="button"
-            onClick={() => analyze(repoUrl.trim())}
+            onClick={() => analyze(repoUrl.trim(), branch.trim())}
             className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-rose-700"
           >
             <RotateCcw size={14} />
@@ -71,6 +87,8 @@ function Analyze() {
           </button>
         </div>
       )}
+
+      <GitHubMetadataCard ingestData={ingestResult} />
 
       <AnalysisResults result={result} repoUrl={repoUrl.trim()} />
 

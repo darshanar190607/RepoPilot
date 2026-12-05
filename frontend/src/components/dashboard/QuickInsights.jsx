@@ -1,8 +1,33 @@
 import { Lightbulb, ArrowRight } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
-function QuickInsights() {
+function getTopTechnologies(history = []) {
+  const freq = new Map();
+  history.forEach((item) => {
+    const stack = item.result?.techStack;
+    if (!stack) return;
+    const all = [
+      ...(stack.frontend || []),
+      ...(stack.backend || []),
+      ...(stack.database || [])
+    ];
+    all.forEach((tech) => freq.set(tech, (freq.get(tech) || 0) + 1));
+  });
+
+  return Array.from(freq.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([name]) => name);
+}
+
+function QuickInsights({ history = [] }) {
   const navigate = useNavigate();
+  const topTechs = getTopTechnologies(history);
+
+  const message =
+    topTechs.length > 0
+      ? `Most detected technologies across your ${history.length} analyzed repositories: ${topTechs.join(", ")}.`
+      : "Analyze your first GitHub repository to unlock AI-powered stack and architecture insights.";
 
   return (
     <section className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:flex-row sm:items-center dark:border-slate-800 dark:bg-[#172338]">
@@ -16,7 +41,7 @@ function QuickInsights() {
             Quick Insights
           </p>
           <p className="text-xs text-[#64748B] dark:text-slate-400">
-            React and Spring Boot are the most popular technologies among your analyzed repositories.
+            {message}
           </p>
         </div>
       </div>

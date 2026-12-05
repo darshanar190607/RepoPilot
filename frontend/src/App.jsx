@@ -1,6 +1,5 @@
 import { Routes, Route, Navigate } from "react-router-dom";
 
-import BackendStatus from "./components/BackendStatus";
 import MainLayout from "./components/layout/MainLayout";
 
 import Dashboard from "./pages/Dashboard";
@@ -12,21 +11,18 @@ import Settings from "./pages/Settings";
 
 function App() {
   return (
-    <>
-      <BackendStatus />
-      <Routes>
-        <Route path="/" element={<MainLayout />}>
-          <Route index element={<Dashboard />} />
-          <Route path="analyze" element={<Analyze />} />
-          <Route path="live-preview" element={<LivePreviewPage />} />
-          <Route path="history" element={<History />} />
-          <Route path="architecture" element={<Architecture />} />
-          <Route path="settings" element={<Settings />} />
-        </Route>
+    <Routes>
+      <Route path="/" element={<MainLayout />}>
+        <Route index element={<Dashboard />} />
+        <Route path="analyze" element={<Analyze />} />
+        <Route path="live-preview" element={<LivePreviewPage />} />
+        <Route path="history" element={<History />} />
+        <Route path="architecture" element={<Architecture />} />
+        <Route path="settings" element={<Settings />} />
+      </Route>
 
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </>
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
   );
 }
 

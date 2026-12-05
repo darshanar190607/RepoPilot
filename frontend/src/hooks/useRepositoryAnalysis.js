@@ -1,11 +1,22 @@
 import { useState } from "react";
+import { ingestRepository } from "../services/githubService";
 import { analyzeRepository } from "../services/repositoryService";
 
 const GITHUB_REPO_REGEX =
-  /^https:\/\/(www\.)?github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(\.git)?\/?$/;
+  /^https?:\/\/(www\.)?github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(\.git)?\/?$/;
 
-export function isValidGitHubUrl(url) {
-  return GITHUB_REPO_REGEX.test((url || "").trim());
+export function validateGitHubUrl(url) {
+  const trimmed = (url || "").trim();
+  if (!trimmed) {
+    return "Please enter a GitHub repository URL.";
+  }
+  if (!/^https?:\/\/(www\.)?github\.com\//i.test(trimmed)) {
+    return "URL must belong to GitHub (https://github.com/owner/repository).";
+  }
+  if (!GITHUB_REPO_REGEX.test(trimmed)) {
+    return "Invalid GitHub URL format. Include both owner and repository name (e.g., https://github.com/spring-projects/spring-petclinic).";
+  }
+  return null;
 }
 
 function normalizeErrorMessage(err) {
@@ -33,39 +44,49 @@ function normalizeErrorMessage(err) {
 
 export default function useRepositoryAnalysis() {
   const [loading, setLoading] = useState(false);
+  const [loadingMessage, setLoadingMessage] = useState("");
+  const [ingestResult, setIngestResult] = useState(null);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
 
-  const analyze = async (repoUrl) => {
+  const analyze = async (repoUrl, branch) => {
     const trimmed = (repoUrl || "").trim();
-    if (!isValidGitHubUrl(trimmed)) {
-      setError(
-        "Enter a valid public GitHub repository URL (e.g., https://github.com/owner/repository)."
-      );
+    const validationError = validateGitHubUrl(trimmed);
+    if (validationError) {
+      setError(validationError);
       return null;
     }
 
     setLoading(true);
     setError(null);
+    setIngestResult(null);
     setResult(null);
 
     try {
-      const data = await analyzeRepository(trimmed);
-      if (!data || typeof data !== "object") {
+      setLoadingMessage("Fetching repository metadata and file tree from GitHub...");
+      const ingested = await ingestRepository(trimmed, (branch || "").trim());
+      setIngestResult(ingested);
+
+      setLoadingMessage("Generating AI repository insights...");
+      const analysis = await analyzeRepository(trimmed);
+      if (!analysis || typeof analysis !== "object") {
         throw new Error("Unexpected response structure received from backend.");
       }
-      setResult(data);
-      return data;
+      setResult(analysis);
+      return analysis;
     } catch (err) {
       setError(normalizeErrorMessage(err));
       return null;
     } finally {
       setLoading(false);
+      setLoadingMessage("");
     }
   };
 
   return {
     loading,
+    loadingMessage,
+    ingestResult,
     result,
     error,
     analyze

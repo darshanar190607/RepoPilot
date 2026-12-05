@@ -1,4 +1,4 @@
-import { ArrowRight, Code2 } from "lucide-react";
+import { ArrowRight, Code2, GitBranch } from "lucide-react";
 
 const POPULAR_REPOS = [
   "facebook/react",
@@ -6,7 +6,14 @@ const POPULAR_REPOS = [
   "spring-projects/spring-boot"
 ];
 
-function RepositoryInput({ repoUrl, onChange, onSubmit, isLoading }) {
+function RepositoryInput({
+  repoUrl,
+  branch,
+  onChange,
+  onBranchChange,
+  onSubmit,
+  isLoading
+}) {
   const handleQuickSelect = (slug) => {
     onChange(`https://github.com/${slug}`);
   };
@@ -36,6 +43,18 @@ function RepositoryInput({ repoUrl, onChange, onSubmit, isLoading }) {
           placeholder="https://github.com/user/repo"
           className="flex-1 rounded-xl border border-slate-200 bg-[#F4F7FA]/60 px-4 py-3 text-sm text-[#172B3A] placeholder:text-[#64748B] outline-none transition focus:border-[#2878C8] focus:bg-white dark:border-slate-700 dark:bg-[#111C30] dark:text-white dark:placeholder:text-slate-400"
         />
+
+        <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-[#F4F7FA]/60 px-3 py-3 sm:w-36 dark:border-slate-700 dark:bg-[#111C30]">
+          <GitBranch size={15} className="shrink-0 text-[#64748B]" />
+          <input
+            type="text"
+            value={branch}
+            onChange={(e) => onBranchChange(e.target.value)}
+            placeholder="branch (auto)"
+            aria-label="Branch name"
+            className="w-full bg-transparent text-xs text-[#172B3A] placeholder:text-[#64748B] outline-none dark:text-white"
+          />
+        </div>
 
         <button
           type="submit"
