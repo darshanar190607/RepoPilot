@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
@@ -54,39 +55,52 @@ public class DockerPreviewService {
                 );
             }
 
+            Optional<Path> nodeProjectDir = findProjectFileDir(tempDir, "package.json");
+            Optional<Path> staticDir = findProjectFileDir(tempDir, "index.html");
+
             int hostPort = findFreePort();
             String framework;
             List<String> dockerCmd;
 
-            if (Files.exists(tempDir.resolve("package.json"))) {
+            if (nodeProjectDir.isPresent()) {
+                Path appDir = nodeProjectDir.get();
                 framework = "Node / React / Vite";
+                String pkgJson = Files.readString(appDir.resolve("package.json"));
+                String runCmd = pkgJson.contains("\"dev\"")
+                        ? "npm install --no-audit --no-fund && npm run dev -- --host 0.0.0.0 --port 5173"
+                        : "npm install --no-audit --no-fund && npm start";
+
                 dockerCmd = List.of(
-                        "docker", "run", "-d", "--rm",
+                        "docker", "run", "-d",
                         "--name", containerName,
-                        "--memory=512m", "--cpus=1", "--pids-limit=128",
+                        "--memory=1024m", "--cpus=1", "--pids-limit=256",
                         "--security-opt=no-new-privileges",
+                        "-e", "PORT=5173",
+                        "-e", "HOST=0.0.0.0",
+                        "-e", "BROWSER=none",
                         "-p", hostPort + ":5173",
-                        "-v", tempDir.toAbsolutePath() + ":/app",
+                        "-v", appDir.toAbsolutePath() + ":/app",
                         "-w", "/app",
                         "node:20-alpine",
-                        "sh", "-c", "npm install --no-audit --no-fund && (npm run dev -- --host 0.0.0.0 --port 5173 || npm start)"
+                        "sh", "-c", runCmd
                 );
-            } else if (Files.exists(tempDir.resolve("index.html"))) {
+            } else if (staticDir.isPresent()) {
+                Path webDir = staticDir.get();
                 framework = "Static HTML";
                 dockerCmd = List.of(
-                        "docker", "run", "-d", "--rm",
+                        "docker", "run", "-d",
                         "--name", containerName,
                         "--memory=256m", "--cpus=0.5", "--pids-limit=64",
-                        "--cap-drop=ALL", "--security-opt=no-new-privileges",
+                        "--security-opt=no-new-privileges",
                         "-p", hostPort + ":80",
-                        "-v", tempDir.toAbsolutePath() + ":/usr/share/nginx/html:ro",
+                        "-v", webDir.toAbsolutePath() + ":/usr/share/nginx/html:ro",
                         "nginx:alpine"
                 );
             } else {
                 deleteDirectory(tempDir);
                 return new PreviewStatusResponse(
                         id, repoUrl, null, "UNSUPPORTED", "Backend / Library",
-                        "Repository does not contain package.json or index.html for web preview."
+                        "Repository does not contain package.json or index.html (at root or subfolders) for web preview."
                 );
             }
 
@@ -105,7 +119,7 @@ public class DockerPreviewService {
 
             return new PreviewStatusResponse(
                     id, repoUrl, previewUrl, "RUNNING", framework,
-                    "Isolated Docker container started."
+                    "Isolated Docker container started (installing dependencies & booting app — wait a few seconds and click Refresh if needed)."
             );
         } catch (Exception ex) {
             if (tempDir != null) {
@@ -124,13 +138,16 @@ public class DockerPreviewService {
             return new PreviewStatusResponse(previewId, null, null, "STOPPED", null, "Preview session not found.");
         }
         boolean running = isContainerRunning(session.containerName());
+        String message = running
+                ? "Container is running."
+                : "Container stopped. " + getContainerTailLogs(session.containerName());
         return new PreviewStatusResponse(
                 session.id(),
                 session.repoUrl(),
                 session.previewUrl(),
                 running ? "RUNNING" : "STOPPED",
                 session.framework(),
-                running ? "Container is running." : "Container has stopped."
+                message
         );
     }
 
@@ -154,6 +171,22 @@ public class DockerPreviewService {
         );
     }
 
+    private Optional<Path> findProjectFileDir(Path root, String filename) {
+        if (Files.exists(root.resolve(filename))) {
+            return Optional.of(root);
+        }
+        try (var stream = Files.walk(root, 2)) {
+            return stream
+                    .filter(Files::isRegularFile)
+                    .filter(p -> p.getFileName().toString().equals(filename))
+                    .filter(p -> !p.toString().contains("node_modules"))
+                    .map(Path::getParent)
+                    .findFirst();
+        } catch (IOException e) {
+            return Optional.empty();
+        }
+    }
+
     private boolean isDockerAvailable() {
         try {
             return runCommand(List.of("docker", "info"), 10) == 0;
@@ -164,9 +197,27 @@ public class DockerPreviewService {
 
     private boolean isContainerRunning(String containerName) {
         try {
-            return runCommand(List.of("docker", "inspect", "-f", "{{.State.Running}}", containerName), 10) == 0;
+            ProcessBuilder pb = new ProcessBuilder("docker", "inspect", "-f", "{{.State.Running}}", containerName);
+            pb.redirectErrorStream(true);
+            Process process = pb.start();
+            String output = new String(process.getInputStream().readAllBytes()).trim();
+            process.waitFor(10, TimeUnit.SECONDS);
+            return "true".equalsIgnoreCase(output);
         } catch (Exception e) {
             return false;
+        }
+    }
+
+    private String getContainerTailLogs(String containerName) {
+        try {
+            ProcessBuilder pb = new ProcessBuilder("docker", "logs", "--tail", "8", containerName);
+            pb.redirectErrorStream(true);
+            Process process = pb.start();
+            String output = new String(process.getInputStream().readAllBytes()).trim();
+            process.waitFor(10, TimeUnit.SECONDS);
+            return output.isBlank() ? "" : "Logs: " + output.replaceAll("\\s+", " ");
+        } catch (Exception e) {
+            return "";
         }
     }
 

@@ -52,7 +52,14 @@ const DEMO_HTML = `<!DOCTYPE html>
 </body>
 </html>`;
 
-function PreviewFrame({ previewUrl, device, isRunning, refreshKey, isDemo = true }) {
+function PreviewFrame({
+  previewUrl,
+  device,
+  isRunning,
+  isBooting = false,
+  refreshKey,
+  isDemo = true
+}) {
   const widthClass = DEVICE_WIDTHS[device] || DEVICE_WIDTHS.desktop;
 
   return (
@@ -67,6 +74,16 @@ function PreviewFrame({ previewUrl, device, isRunning, refreshKey, isDemo = true
           </h3>
           <p className="mt-1.5 max-w-md text-sm text-[#64748B] dark:text-slate-400">
             Click Start in the toolbar above to launch the preview environment.
+          </p>
+        </div>
+      ) : isBooting ? (
+        <div className="flex h-[480px] w-full flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white p-8 text-center dark:border-slate-700 dark:bg-[#172338]">
+          <div className="h-10 w-10 animate-spin rounded-full border-4 border-slate-200 border-t-[#2878C8] dark:border-slate-700 dark:border-t-[#2878C8]" />
+          <h3 className="mt-4 text-base font-semibold text-[#172B3A] dark:text-white">
+            Installing dependencies & booting container...
+          </h3>
+          <p className="mt-1.5 max-w-md text-xs text-[#64748B] dark:text-slate-400">
+            This can take 15–120 seconds on the first run depending on package count. The preview will appear automatically once ready.
           </p>
         </div>
       ) : (

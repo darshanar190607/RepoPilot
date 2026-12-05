@@ -12,6 +12,7 @@ function LivePreview() {
   const [repoInput, setRepoInput] = useState("");
   const [device, setDevice] = useState("desktop");
   const [isRunning, setIsRunning] = useState(true);
+  const [isBooting, setIsBooting] = useState(false);
   const [isDemo, setIsDemo] = useState(true);
   const [previewId, setPreviewId] = useState(null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -19,6 +20,7 @@ function LivePreview() {
   const [statusMessage, setStatusMessage] = useState("");
   const [isLaunching, setIsLaunching] = useState(false);
 
+  // Poll container health while running
   useEffect(() => {
     if (!previewId || isDemo || !isRunning) return;
 
@@ -27,6 +29,7 @@ function LivePreview() {
         const statusData = await getPreviewStatus(previewId);
         if (statusData?.status === "STOPPED") {
           setIsRunning(false);
+          setIsBooting(false);
           setStatusMessage(statusData.message || "Preview container stopped.");
         }
       } catch {
@@ -36,6 +39,31 @@ function LivePreview() {
 
     return () => clearInterval(timer);
   }, [previewId, isDemo, isRunning]);
+
+  // Poll previewUrl until the containerized dev server starts responding
+  useEffect(() => {
+    if (!isBooting || isDemo || !isRunning || !previewUrl) return;
+
+    let cancelled = false;
+    const probe = async () => {
+      try {
+        await fetch(previewUrl, { mode: "no-cors" });
+        if (!cancelled) {
+          setIsBooting(false);
+          setRefreshKey((prev) => prev + 1);
+        }
+      } catch {
+        // Container still installing dependencies or booting
+      }
+    };
+
+    probe();
+    const timer = setInterval(probe, 3000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [isBooting, isDemo, isRunning, previewUrl]);
 
   const handleLaunchDocker = async (e) => {
     e.preventDefault();
@@ -52,6 +80,7 @@ function LivePreview() {
         setPreviewUrl(data.previewUrl);
         setIsDemo(false);
         setIsRunning(true);
+        setIsBooting(true);
         setRefreshKey((prev) => prev + 1);
         setStatusMessage(
           `${data.framework || "App"} running in Docker (${data.previewUrl})`
@@ -83,6 +112,7 @@ function LivePreview() {
         // Ignore stop errors
       }
       setPreviewId(null);
+      setIsBooting(false);
     }
     setIsRunning((prev) => !prev);
   };
@@ -136,6 +166,7 @@ function LivePreview() {
           previewUrl={previewUrl}
           device={device}
           isRunning={isRunning}
+          isBooting={isBooting}
           refreshKey={refreshKey}
           isDemo={isDemo}
         />
