@@ -1,6 +1,9 @@
 package com.repomind.backend.service;
 
 import com.repomind.backend.dto.PreviewStatusResponse;
+import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -13,13 +16,18 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Manages isolated Docker containers for live repository previews.
+ * Manages isolated Docker containers for live repository previews with resource limits,
+ * automatic timeout cleanup, and execution history persistence.
  */
 @Service
 public class DockerPreviewService {
+
+    private static final long MAX_PREVIEW_LIFETIME_MINUTES = 15;
 
     private record PreviewSession(
             String id,
@@ -31,6 +39,37 @@ public class DockerPreviewService {
     ) {}
 
     private final Map<String, PreviewSession> sessions = new ConcurrentHashMap<>();
+    private final ScheduledExecutorService cleanupScheduler = Executors.newScheduledThreadPool(1);
+    private final JdbcTemplate jdbcTemplate;
+
+    public DockerPreviewService(JdbcTemplate jdbcTemplate) {
+        this.jdbcTemplate = jdbcTemplate;
+    }
+
+    @PostConstruct
+    void initTable() {
+        try {
+            jdbcTemplate.execute("""
+                    CREATE TABLE IF NOT EXISTS app.preview_executions (
+                        id VARCHAR(64) PRIMARY KEY,
+                        repo_url TEXT NOT NULL,
+                        framework VARCHAR(64),
+                        preview_url TEXT,
+                        status VARCHAR(32) NOT NULL,
+                        created_at TIMESTAMPTZ DEFAULT NOW(),
+                        stopped_at TIMESTAMPTZ
+                    )
+                    """);
+        } catch (Exception ignored) {
+            // Non-fatal if DB permissions restrict DDL
+        }
+    }
+
+    @PreDestroy
+    void shutdownAll() {
+        sessions.keySet().forEach(this::stopPreview);
+        cleanupScheduler.shutdownNow();
+    }
 
     public PreviewStatusResponse startPreview(String repoUrl) {
         String id = UUID.randomUUID().toString().substring(0, 8);
@@ -103,6 +142,7 @@ public class DockerPreviewService {
                         "docker", "run", "-d",
                         "--name", containerName,
                         "--memory=256m", "--cpus=0.5", "--pids-limit=64",
+                        "--network=none",
                         "--security-opt=no-new-privileges",
                         "-p", hostPort + ":80",
                         "-v", webDir.toAbsolutePath() + ":/usr/share/nginx/html:ro",
@@ -128,10 +168,17 @@ public class DockerPreviewService {
             String previewUrl = "http://localhost:" + hostPort;
             PreviewSession session = new PreviewSession(id, repoUrl, previewUrl, containerName, framework, tempDir);
             sessions.put(id, session);
+            persistExecutionStart(id, repoUrl, framework, previewUrl);
+
+            cleanupScheduler.schedule(
+                    () -> stopPreview(id),
+                    MAX_PREVIEW_LIFETIME_MINUTES,
+                    TimeUnit.MINUTES
+            );
 
             return new PreviewStatusResponse(
                     id, repoUrl, previewUrl, "RUNNING", framework,
-                    "Isolated Docker container started (installing dependencies & booting app — wait a few seconds and click Refresh if needed)."
+                    "Isolated Docker container started (installing dependencies & booting app — auto-stops in 15 min)."
             );
         } catch (Exception ex) {
             if (tempDir != null) {
@@ -173,6 +220,7 @@ public class DockerPreviewService {
         } catch (Exception ignored) {
         }
         deleteDirectory(session.workspaceDir());
+        persistExecutionStop(previewId);
         return new PreviewStatusResponse(
                 session.id(),
                 session.repoUrl(),
@@ -181,6 +229,37 @@ public class DockerPreviewService {
                 session.framework(),
                 "Container stopped and workspace cleaned up."
         );
+    }
+
+    public List<Map<String, Object>> getExecutionHistory() {
+        try {
+            return jdbcTemplate.queryForList(
+                    "SELECT id, repo_url, framework, preview_url, status, created_at, stopped_at " +
+                    "FROM app.preview_executions ORDER BY created_at DESC LIMIT 20"
+            );
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
+
+    private void persistExecutionStart(String id, String repoUrl, String framework, String previewUrl) {
+        try {
+            jdbcTemplate.update(
+                    "INSERT INTO app.preview_executions (id, repo_url, framework, preview_url, status) VALUES (?, ?, ?, ?, 'RUNNING')",
+                    id, repoUrl, framework, previewUrl
+            );
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void persistExecutionStop(String id) {
+        try {
+            jdbcTemplate.update(
+                    "UPDATE app.preview_executions SET status = 'STOPPED', stopped_at = NOW() WHERE id = ?",
+                    id
+            );
+        } catch (Exception ignored) {
+        }
     }
 
     private Optional<Path> findProjectFileDir(Path root, String filename) {

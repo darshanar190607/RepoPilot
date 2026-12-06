@@ -13,6 +13,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
+import java.util.Map;
+
 /**
  * REST endpoints for managing isolated Docker-based repository live previews.
  */
@@ -36,5 +39,10 @@ public class PreviewController {
     @PostMapping("/{id}/stop")
     public ResponseEntity<PreviewStatusResponse> stopPreview(@PathVariable String id) {
         return ResponseEntity.ok(dockerPreviewService.stopPreview(id));
+    }
+
+    @GetMapping("/history")
+    public ResponseEntity<List<Map<String, Object>>> getHistory() {
+        return ResponseEntity.ok(dockerPreviewService.getExecutionHistory());
     }
 }
