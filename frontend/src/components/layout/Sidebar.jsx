@@ -102,12 +102,14 @@ function SidebarContent({ onClose }) {
   );
 }
 
-function Sidebar({ mobileOpen, onClose }) {
+function Sidebar({ mobileOpen, collapsed, onClose }) {
   return (
     <>
-      <aside className="hidden w-64 shrink-0 border-r border-slate-800 bg-[#0F172A] p-5 md:flex md:flex-col">
-        <SidebarContent />
-      </aside>
+      {!collapsed && (
+        <aside className="hidden w-64 shrink-0 border-r border-slate-800 bg-[#0F172A] p-5 md:flex md:flex-col">
+          <SidebarContent />
+        </aside>
+      )}
 
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex md:hidden">

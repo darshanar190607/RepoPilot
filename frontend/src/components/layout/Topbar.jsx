@@ -1,7 +1,15 @@
-import { Search, Sun, Moon, Bell, Menu } from "lucide-react";
+import {
+  Search,
+  Sun,
+  Moon,
+  Bell,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen
+} from "lucide-react";
 import { useTheme } from "../../context/ThemeContext";
 
-function Topbar({ onMenuClick }) {
+function Topbar({ onMenuClick, sidebarCollapsed, onToggleSidebar }) {
   const { theme, toggleTheme } = useTheme();
 
   return (
@@ -13,6 +21,16 @@ function Topbar({ onMenuClick }) {
           className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 md:hidden"
         >
           <Menu size={20} />
+        </button>
+
+        <button
+          type="button"
+          onClick={onToggleSidebar}
+          aria-label={sidebarCollapsed ? "Show sidebar" : "Hide sidebar"}
+          title={sidebarCollapsed ? "Show sidebar" : "Hide sidebar for full-page view"}
+          className="hidden rounded-xl border border-slate-200 p-2 text-slate-600 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 md:inline-flex"
+        >
+          {sidebarCollapsed ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}
         </button>
 
         <div className="flex max-w-xl flex-1 items-center gap-3 rounded-xl border border-slate-200 bg-[#F4F7FA]/60 px-4 py-2.5 dark:border-slate-700 dark:bg-[#172338]">
