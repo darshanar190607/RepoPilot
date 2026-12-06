@@ -5,10 +5,13 @@ import {
   FileCode2,
   ChevronDown,
   ChevronUp,
-  CheckCircle2
+  CheckCircle2,
+  FolderOpen
 } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 
 export default function GitHubMetadataCard({ ingestData }) {
+  const navigate = useNavigate();
   const [showFiles, setShowFiles] = useState(false);
 
   if (!ingestData) return null;
@@ -34,10 +37,25 @@ export default function GitHubMetadataCard({ ingestData }) {
           </div>
         </div>
 
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-[#35A58A] dark:bg-emerald-950/60 dark:text-emerald-300">
-          <CheckCircle2 size={14} />
-          {ingestData.status || "Ingested"}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-[#35A58A] dark:bg-emerald-950/60 dark:text-emerald-300">
+            <CheckCircle2 size={14} />
+            {ingestData.status || "Ingested"}
+          </span>
+
+          {ingestData.owner && ingestData.repository && (
+            <button
+              type="button"
+              onClick={() =>
+                navigate(`/workspace/${ingestData.owner}/${ingestData.repository}`)
+              }
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#2878C8] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#1f65ac]"
+            >
+              <FolderOpen size={14} />
+              Open Workspace
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="mt-5 grid gap-3 sm:grid-cols-3">

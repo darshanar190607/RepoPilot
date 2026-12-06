@@ -1,8 +1,14 @@
-import { CheckCircle2, Download, Network } from "lucide-react";
+import { CheckCircle2, Download, Network, FolderOpen } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+
+function parseOwnerRepo(url = "") {
+  const match = url.match(/github\.com\/([^/]+)\/([^/]+?)(?:\.git)?\/?$/i);
+  return match ? { owner: match[1], repo: match[2] } : null;
+}
 
 export default function AnalysisHeader({ repoUrl, result, onDownload }) {
   const navigate = useNavigate();
+  const coords = parseOwnerRepo(repoUrl);
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-200 bg-white p-6 dark:border-emerald-900/50 dark:bg-[#172338]">
@@ -38,6 +44,17 @@ export default function AnalysisHeader({ repoUrl, result, onDownload }) {
           <Network size={14} />
           View Architecture
         </button>
+
+        {coords && (
+          <button
+            type="button"
+            onClick={() => navigate(`/workspace/${coords.owner}/${coords.repo}`)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#173B57] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#112c42]"
+          >
+            <FolderOpen size={14} />
+            Open Workspace
+          </button>
+        )}
       </div>
     </div>
   );

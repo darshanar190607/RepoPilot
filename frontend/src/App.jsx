@@ -8,6 +8,7 @@ import LivePreviewPage from "./pages/LivePreviewPage";
 import History from "./pages/History";
 import Architecture from "./pages/Architecture";
 import Settings from "./pages/Settings";
+import RepositoryWorkspace from "./pages/RepositoryWorkspace";
 
 function App() {
   return (
@@ -19,6 +20,7 @@ function App() {
         <Route path="history" element={<History />} />
         <Route path="architecture" element={<Architecture />} />
         <Route path="settings" element={<Settings />} />
+        <Route path="workspace/:owner/:repo" element={<RepositoryWorkspace />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />
