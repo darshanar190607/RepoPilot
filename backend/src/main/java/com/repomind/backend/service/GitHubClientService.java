@@ -179,6 +179,37 @@ public class GitHubClientService {
         return Optional.of(blob.content());
     }
 
+    /**
+     * Fetches a single file from the GitHub Contents API for the given owner, repo, path, and optional branch.
+     */
+    public GitHubContentResponse fetchContent(String owner, String repo, String path, String branch) {
+        return executeGitHubCall(
+                () -> {
+                    if (StringUtils.hasText(branch)) {
+                        return githubRestClient.get()
+                                .uri("/repos/{owner}/{repo}/contents/{path}?ref={branch}", owner, repo, path, branch)
+                                .retrieve()
+                                .body(GitHubContentResponse.class);
+                    }
+                    return githubRestClient.get()
+                            .uri("/repos/{owner}/{repo}/contents/{path}", owner, repo, path)
+                            .retrieve()
+                            .body(GitHubContentResponse.class);
+                },
+                "file '" + path + "' of " + owner + "/" + repo
+        );
+    }
+
+    public record GitHubContentResponse(
+            String name,
+            String path,
+            String type,
+            Long size,
+            String encoding,
+            String content
+    ) {
+    }
+
     // 5. Centralized GitHub API error handling
     private <T> T executeGitHubCall(Supplier<T> call, String targetDescription) {
         try {
