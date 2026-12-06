@@ -12,6 +12,10 @@ public record AnalysisHistoryItemDTO(
         String repoName,
         String status,
         RepositoryAnalysisResult result,
-        OffsetDateTime createdAt
+        OffsetDateTime createdAt,
+        String owner,
+        String defaultBranch,
+        String language,
+        String commitSha
 ) {
 }

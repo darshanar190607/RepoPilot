@@ -61,13 +61,18 @@ public class AnalysisHistoryController {
                 // Return null parsedResult if legacy JSON cannot be deserialized
             }
         }
+        var repo = entity.getRepository();
         return new AnalysisHistoryItemDTO(
                 entity.getId(),
-                entity.getRepoUrl(),
-                entity.getRepoName(),
+                entity.getRepoUrl() != null ? entity.getRepoUrl() : (repo != null ? repo.getRepoUrl() : null),
+                entity.getRepoName() != null ? entity.getRepoName() : (repo != null ? repo.getRepoName() : null),
                 entity.getStatus(),
                 parsedResult,
-                entity.getCreatedAt()
+                entity.getCreatedAt(),
+                repo != null ? repo.getOwner() : null,
+                repo != null ? repo.getDefaultBranch() : null,
+                repo != null ? repo.getLanguage() : null,
+                entity.getCommitSha()
         );
     }
 }

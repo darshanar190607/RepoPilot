@@ -1,6 +1,7 @@
 package com.repomind.backend.repository;
 
 import com.repomind.backend.model.RepoAnalysis;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
@@ -16,5 +17,12 @@ public interface RepoAnalysisRepository extends JpaRepository<RepoAnalysis, UUID
 
     Optional<RepoAnalysis> findFirstByRepoUrlOrderByCreatedAtDesc(String repoUrl);
 
+    Optional<RepoAnalysis> findFirstByRepositoryIdOrderByCreatedAtDesc(UUID repositoryId);
+
+    @EntityGraph(attributePaths = "repository")
     List<RepoAnalysis> findAllByOrderByCreatedAtDesc();
+
+    @Override
+    @EntityGraph(attributePaths = "repository")
+    Optional<RepoAnalysis> findById(UUID id);
 }

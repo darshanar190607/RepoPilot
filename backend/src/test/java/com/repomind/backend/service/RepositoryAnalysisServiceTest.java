@@ -6,7 +6,9 @@ import com.repomind.backend.dto.RepositoryContextDto;
 import com.repomind.backend.dto.RepositoryFileDto;
 import com.repomind.backend.dto.TechStackDTO;
 import com.repomind.backend.model.RepoAnalysis;
+import com.repomind.backend.model.RepositoryEntity;
 import com.repomind.backend.repository.RepoAnalysisRepository;
+import com.repomind.backend.repository.RepositoryEntityRepository;
 import com.repomind.backend.service.GitHubClientService.GitHubTreeResult;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -42,6 +44,9 @@ class RepositoryAnalysisServiceTest {
     @Mock
     private RepoAnalysisRepository repository;
 
+    @Mock
+    private RepositoryEntityRepository repositoryEntityRepository;
+
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Test
@@ -52,6 +57,7 @@ class RepositoryAnalysisServiceTest {
                 new RepositoryContextBuilder(),
                 aiService,
                 repository,
+                repositoryEntityRepository,
                 objectMapper
         );
 
@@ -78,11 +84,14 @@ class RepositoryAnalysisServiceTest {
                 new RepositoryContextBuilder(),
                 aiService,
                 repository,
+                repositoryEntityRepository,
                 objectMapper
         );
 
         String normalizedUrl = "https://github.com/spring-projects/spring-petclinic";
         when(repository.findFirstByRepoUrlOrderByCreatedAtDesc(normalizedUrl)).thenReturn(Optional.empty());
+        when(repositoryEntityRepository.findByRepoUrl(normalizedUrl)).thenReturn(Optional.empty());
+        when(repositoryEntityRepository.save(any(RepositoryEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
         List<RepositoryFileDto> treeFiles = List.of(
                 new RepositoryFileDto("pom.xml", "blob", 100, "sha1", "u1")

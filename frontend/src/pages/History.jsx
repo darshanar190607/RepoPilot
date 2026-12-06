@@ -230,12 +230,13 @@ function History() {
 
                   <button
                     type="button"
+                    disabled={!item.result}
                     onClick={() =>
-                      navigate("/architecture", {
+                      navigate(`/architecture?id=${item.id}`, {
                         state: { result: item.result, repoUrl: item.repoUrl }
                       })
                     }
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#2878C8] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#1f65ac]"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#2878C8] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#1f65ac] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     View Report
                     <ArrowRight size={14} />

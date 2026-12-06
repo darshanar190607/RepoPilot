@@ -9,12 +9,12 @@
 
 - **Frontend:** React (JavaScript/JSX), Vite, Tailwind CSS v4, React Router DOM, Axios, Lucide React, Recharts, Mermaid
 - **Backend:** Spring Boot 4.2.0 (Java 21), Spring Web, Spring Data JPA (Hibernate), Jakarta Validation, Spring AI (OpenAI-compatible Cloudflare Workers AI)
-- **Database:** Supabase PostgreSQL (`app.repo_analyses` with JSONB storage)
+- **Database:** Supabase PostgreSQL (`app.repositories` and `app.repo_analyses` with JSONB storage)
 - **Runtime Isolation:** Docker Engine (resource-limited preview containers)
 
 ---
 
-## Day-by-Day Progress (Day 1 – Day 5)
+## Day-by-Day Progress (Day 1 – Day 7)
 
 ### Day 1 — Project Foundation & GitHub Integration Setup
 - Initialized the Spring Boot backend (`com.repomind.backend`) on Java 21 with Maven Wrapper (`mvnw`).
@@ -49,6 +49,17 @@
   - **Architecture (`/architecture`):** Live Mermaid SVG diagram renderer (`MermaidDiagram.jsx`), discovered API endpoints, components, data flow, and `.mmd` export.
   - **Settings (`/settings`):** Light/Dark/System theme controls, API configuration status (`BackendStatus` via `GET /api/v1/health`), and preferences.
 - **Backend Connectivity & CORS:** Configured Vite `/api` proxy to `http://localhost:8080`, `CorsConfig`, and `ApiHealthController`.
+
+### Day 6 & Day 7 — Stateful Persistence, Schema Reconciliation & History Flow
+- **Supabase PostgreSQL Schema (`infrastrucuture/day7_schema.sql`):**
+  - Created `app.repositories` (`id`, `repo_url`, `repo_name`, `owner`, `default_branch`, `language`, `created_at`) with Row Level Security (RLS) enabled.
+  - Reconciled `app.repo_analyses` with `repository_id` foreign key (`ON DELETE CASCADE`), `status`, `result` (`JSONB`), `commit_sha`, and retrieval indexes (`idx_repo_analyses_repository_id`, `idx_repo_analyses_created_at`).
+- **Backend Persistence:**
+  - Added `RepositoryEntity` and `RepositoryEntityRepository` alongside `RepoAnalysis` and `RepoAnalysisRepository`.
+  - Updated `RepositoryAnalysisService` to upsert `app.repositories`, persist `COMPLETED` and `FAILED` analyses in `app.repo_analyses`, and return cached results on repeat requests.
+  - Enriched `AnalysisHistoryController` (`GET /api/v1/analysis/history`, `GET /api/v1/analysis/{id}`, `DELETE /api/v1/analysis/{id}`) with repository metadata (`owner`, `defaultBranch`, `language`, `commitSha`).
+- **Frontend History & Details:**
+  - Connected `History.jsx` and `RecentAnalyses.jsx` to `/architecture?id={id}` so refreshing the Analysis Details view reloads the exact persisted analysis from `/api/v1/analysis/{id}`.
 
 ---
 

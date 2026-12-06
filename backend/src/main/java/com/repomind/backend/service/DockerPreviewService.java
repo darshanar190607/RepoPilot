@@ -46,12 +46,18 @@ public class DockerPreviewService {
             }
 
             tempDir = Files.createTempDirectory("repomind-preview-" + id + "-");
-            int cloneExit = runCommand(List.of("git", "clone", "--depth", "1", repoUrl, tempDir.toString()), 60);
-            if (cloneExit != 0) {
+            CommandResult cloneResult = runCommandWithOutput(
+                    List.of("git", "clone", "--depth", "1", repoUrl, tempDir.toString()),
+                    180
+            );
+            if (cloneResult.exitCode() != 0) {
                 deleteDirectory(tempDir);
+                String detail = cloneResult.output().isBlank()
+                        ? ""
+                        : " (" + cloneResult.output().replaceAll("\\s+", " ") + ")";
                 return new PreviewStatusResponse(
                         id, repoUrl, null, "FAILED", "Unknown",
-                        "Failed to clone GitHub repository."
+                        "Failed to clone GitHub repository." + detail
                 );
             }
 
@@ -66,9 +72,15 @@ public class DockerPreviewService {
                 Path appDir = nodeProjectDir.get();
                 framework = "Node / React / Vite";
                 String pkgJson = Files.readString(appDir.resolve("package.json"));
-                String runCmd = pkgJson.contains("\"dev\"")
-                        ? "npm install --no-audit --no-fund && npm run dev -- --host 0.0.0.0 --port 5173"
-                        : "npm install --no-audit --no-fund && npm start";
+                String runCmd;
+                if (pkgJson.contains("\"next\"")) {
+                    framework = "Next.js";
+                    runCmd = "npm install --no-audit --no-fund && npx next dev -H 0.0.0.0 -p 5173";
+                } else if (pkgJson.contains("\"dev\"")) {
+                    runCmd = "npm install --no-audit --no-fund && npm run dev -- --host 0.0.0.0 --port 5173";
+                } else {
+                    runCmd = "npm install --no-audit --no-fund && npm start";
+                }
 
                 dockerCmd = List.of(
                         "docker", "run", "-d",
@@ -225,6 +237,22 @@ public class DockerPreviewService {
         try (ServerSocket socket = new ServerSocket(0)) {
             return socket.getLocalPort();
         }
+    }
+
+    private record CommandResult(int exitCode, String output) {}
+
+    private CommandResult runCommandWithOutput(List<String> command, int timeoutSeconds)
+            throws IOException, InterruptedException {
+        ProcessBuilder pb = new ProcessBuilder(command);
+        pb.redirectErrorStream(true);
+        Process process = pb.start();
+        String output = new String(process.getInputStream().readAllBytes()).trim();
+        boolean finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS);
+        if (!finished) {
+            process.destroyForcibly();
+            return new CommandResult(1, "Timed out after " + timeoutSeconds + "s. " + output);
+        }
+        return new CommandResult(process.exitValue(), output);
     }
 
     private int runCommand(List<String> command, int timeoutSeconds) throws IOException, InterruptedException {

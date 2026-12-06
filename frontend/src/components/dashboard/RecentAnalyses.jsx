@@ -58,7 +58,7 @@ function RecentAnalyses({ items = [] }) {
             key={repo.id}
             onClick={() =>
               repo.result
-                ? navigate("/architecture", {
+                ? navigate(`/architecture?id=${repo.id}`, {
                     state: { result: repo.result, repoUrl: repo.repoUrl }
                   })
                 : navigate("/analyze")

@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { FileCode2, Download, Layers } from "lucide-react";
-import { getAnalysisHistory } from "../services/repositoryService";
+import { getAnalysisById, getAnalysisHistory } from "../services/repositoryService";
 import MermaidDiagram from "../components/architecture/MermaidDiagram";
 
 const TABS = ["Overview", "API Endpoints", "Components", "Data Flow"];
 
 function Architecture() {
   const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const analysisId = searchParams.get("id");
   const [activeTab, setActiveTab] = useState("Overview");
   const [analysis, setAnalysis] = useState(location.state?.result || null);
   const [repoLabel, setRepoLabel] = useState(
@@ -21,13 +23,17 @@ function Architecture() {
       return;
     }
     let active = true;
-    getAnalysisHistory()
+    const loader = analysisId
+      ? getAnalysisById(analysisId).then((item) => (item ? [item] : []))
+      : getAnalysisHistory();
+
+    loader
       .then((items) => {
         if (active && Array.isArray(items) && items.length > 0) {
-          const latest = items.find((i) => i.result) || items[0];
-          if (latest?.result) {
-            setAnalysis(latest.result);
-            setRepoLabel(latest.repoName || latest.repoUrl);
+          const target = items.find((i) => i.result) || items[0];
+          if (target?.result) {
+            setAnalysis(target.result);
+            setRepoLabel(target.repoName || target.repoUrl);
           }
         }
       })
@@ -35,7 +41,7 @@ function Architecture() {
     return () => {
       active = false;
     };
-  }, [location.state]);
+  }, [location.state, analysisId]);
 
   const handleExportDiagram = () => {
     const content =

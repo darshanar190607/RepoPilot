@@ -3,7 +3,9 @@ package com.repomind.backend.service;
 import com.repomind.backend.dto.RepositoryAnalysisResult;
 import com.repomind.backend.dto.RepositoryContextDto;
 import com.repomind.backend.model.RepoAnalysis;
+import com.repomind.backend.model.RepositoryEntity;
 import com.repomind.backend.repository.RepoAnalysisRepository;
+import com.repomind.backend.repository.RepositoryEntityRepository;
 import com.repomind.backend.service.GitHubClientService.GitHubTreeResult;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -27,6 +29,7 @@ public class RepositoryAnalysisService {
     private final RepositoryContextBuilder contextBuilder;
     private final RepositoryAnalysisAIService aiService;
     private final RepoAnalysisRepository repository;
+    private final RepositoryEntityRepository repositoryEntityRepository;
     private final ObjectMapper objectMapper;
 
     public RepositoryAnalysisResult analyze(String rawRepoUrl) {
@@ -49,28 +52,93 @@ public class RepositoryAnalysisService {
                 treeResult.files()
         );
 
-        // 3. Build AI context
+        // 3. Upsert repository record in app.repositories
+        String primaryLanguage = (prepared.detectedTechnologies() != null && !prepared.detectedTechnologies().isEmpty())
+                ? prepared.detectedTechnologies().get(0)
+                : null;
+        RepositoryEntity repoEntity = findOrCreateRepository(
+                normalizedUrl,
+                treeResult.repository(),
+                treeResult.owner(),
+                treeResult.branch(),
+                primaryLanguage
+        );
+
+        // 4. Build AI context and generate AI analysis (outside any DB transaction)
         String context = contextBuilder.buildContext(prepared.files());
-
-        // 4. Generate AI analysis (outside any DB transaction)
-        RepositoryAnalysisResult analysis = aiService.analyze(context);
-
-        // 5. Save analysis
-        RepoAnalysis entity = new RepoAnalysis();
-        entity.setRepoUrl(normalizedUrl);
-        entity.setRepoName(treeResult.repository());
-        entity.setStatus("COMPLETED");
-        entity.setResult(objectMapper.writeValueAsString(analysis));
-        entity.setCreatedAt(OffsetDateTime.now());
-
+        RepositoryAnalysisResult analysis;
         try {
-            repository.save(entity);
-        } catch (DataIntegrityViolationException ex) {
-            // Another concurrent request already persisted this normalized URL; return the generated analysis.
+            analysis = aiService.analyze(context);
+        } catch (RuntimeException ex) {
+            saveAnalysisRecord(repoEntity, normalizedUrl, treeResult.repository(), "FAILED", null);
+            throw ex;
         }
+
+        // 5. Save completed analysis
+        saveAnalysisRecord(
+                repoEntity,
+                normalizedUrl,
+                treeResult.repository(),
+                "COMPLETED",
+                objectMapper.writeValueAsString(analysis)
+        );
 
         // 6. Return result
         return analysis;
+    }
+
+    private RepositoryEntity findOrCreateRepository(
+            String normalizedUrl,
+            String repoName,
+            String owner,
+            String defaultBranch,
+            String language
+    ) {
+        return repositoryEntityRepository.findByRepoUrl(normalizedUrl)
+                .map(existing -> {
+                    boolean changed = false;
+                    if (existing.getDefaultBranch() == null && defaultBranch != null) {
+                        existing.setDefaultBranch(defaultBranch);
+                        changed = true;
+                    }
+                    if (existing.getLanguage() == null && language != null) {
+                        existing.setLanguage(language);
+                        changed = true;
+                    }
+                    return changed ? repositoryEntityRepository.save(existing) : existing;
+                })
+                .orElseGet(() -> {
+                    RepositoryEntity entity = new RepositoryEntity();
+                    entity.setRepoUrl(normalizedUrl);
+                    entity.setRepoName(repoName);
+                    entity.setOwner(owner);
+                    entity.setDefaultBranch(defaultBranch);
+                    entity.setLanguage(language);
+                    entity.setCreatedAt(OffsetDateTime.now());
+                    try {
+                        return repositoryEntityRepository.save(entity);
+                    } catch (DataIntegrityViolationException ex) {
+                        return repositoryEntityRepository.findByRepoUrl(normalizedUrl)
+                                .orElseThrow(() -> ex);
+                    }
+                });
+    }
+
+    private void saveAnalysisRecord(
+            RepositoryEntity repoEntity,
+            String normalizedUrl,
+            String repoName,
+            String status,
+            String resultJson
+    ) {
+        RepoAnalysis entity = new RepoAnalysis();
+        entity.setRepository(repoEntity);
+        entity.setRepoUrl(normalizedUrl);
+        entity.setRepoName(repoName);
+        entity.setStatus(status);
+        entity.setResult(resultJson);
+        entity.setCreatedAt(OffsetDateTime.now());
+        repository.save(entity);
     }
 
     String normalizeRepoUrl(String rawUrl) {
