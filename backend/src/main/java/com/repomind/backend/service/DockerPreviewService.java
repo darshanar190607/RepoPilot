@@ -3,11 +3,12 @@ package com.repomind.backend.service;
 import com.repomind.backend.dto.PreviewStatusResponse;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
-import java.net.ServerSocket;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
@@ -15,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -22,7 +24,7 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Manages isolated Docker containers for live repository previews with resource limits,
- * automatic timeout cleanup, and execution history persistence.
+ * shared npm cache for fast installs, automatic timeout cleanup, and execution history persistence.
  */
 @Service
 public class DockerPreviewService {
@@ -41,6 +43,9 @@ public class DockerPreviewService {
     private final Map<String, PreviewSession> sessions = new ConcurrentHashMap<>();
     private final ScheduledExecutorService cleanupScheduler = Executors.newScheduledThreadPool(1);
     private final JdbcTemplate jdbcTemplate;
+
+    @Value("${repomind.preview.host:localhost}")
+    private String previewHost;
 
     public DockerPreviewService(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
@@ -86,7 +91,11 @@ public class DockerPreviewService {
 
             tempDir = Files.createTempDirectory("repomind-preview-" + id + "-");
             CommandResult cloneResult = runCommandWithOutput(
-                    List.of("git", "clone", "--depth", "1", repoUrl, tempDir.toString()),
+                    List.of(
+                            "git",
+                            "clone", "--depth", "1", "--filter=blob:limit=10m",
+                            repoUrl, tempDir.toString()
+                    ),
                     180
             );
             if (cloneResult.exitCode() != 0) {
@@ -103,33 +112,43 @@ public class DockerPreviewService {
             Optional<Path> nodeProjectDir = findProjectFileDir(tempDir, "package.json");
             Optional<Path> staticDir = findProjectFileDir(tempDir, "index.html");
 
-            int hostPort = findFreePort();
             String framework;
+            int containerPort;
             List<String> dockerCmd;
 
             if (nodeProjectDir.isPresent()) {
                 Path appDir = nodeProjectDir.get();
                 framework = "Node / React / Vite";
+                containerPort = 5173;
+
                 String pkgJson = Files.readString(appDir.resolve("package.json"));
+                boolean hasLockfile = Files.exists(appDir.resolve("package-lock.json"));
+                String installCmd = hasLockfile
+                        ? "npm ci --prefer-offline --no-audit --no-fund"
+                        : "npm install --prefer-offline --no-audit --no-fund";
+
                 String runCmd;
                 if (pkgJson.contains("\"next\"")) {
                     framework = "Next.js";
-                    runCmd = "npm install --no-audit --no-fund && npx next dev -H 0.0.0.0 -p 5173";
+                    runCmd = installCmd + " && npx next dev -H 0.0.0.0 -p 5173";
                 } else if (pkgJson.contains("\"dev\"")) {
-                    runCmd = "npm install --no-audit --no-fund && npm run dev -- --host 0.0.0.0 --port 5173";
+                    runCmd = installCmd + " && npm run dev -- --host 0.0.0.0 --port 5173";
                 } else {
-                    runCmd = "npm install --no-audit --no-fund && npm start";
+                    runCmd = installCmd + " && npm start";
                 }
 
                 dockerCmd = List.of(
                         "docker", "run", "-d",
                         "--name", containerName,
+                        "--user", "1000:1000",
                         "--memory=1024m", "--cpus=1", "--pids-limit=256",
                         "--security-opt=no-new-privileges",
                         "-e", "PORT=5173",
                         "-e", "HOST=0.0.0.0",
                         "-e", "BROWSER=none",
-                        "-p", hostPort + ":5173",
+                        "-e", "NPM_CONFIG_CACHE=/tmp/.npm",
+                        "-p", "127.0.0.1::5173",
+                        "-v", "repomind-npm-cache:/tmp/.npm",
                         "-v", appDir.toAbsolutePath() + ":/app",
                         "-w", "/app",
                         "node:20-alpine",
@@ -138,13 +157,13 @@ public class DockerPreviewService {
             } else if (staticDir.isPresent()) {
                 Path webDir = staticDir.get();
                 framework = "Static HTML";
+                containerPort = 80;
                 dockerCmd = List.of(
                         "docker", "run", "-d",
                         "--name", containerName,
                         "--memory=256m", "--cpus=0.5", "--pids-limit=64",
-                        "--network=none",
                         "--security-opt=no-new-privileges",
-                        "-p", hostPort + ":80",
+                        "-p", "127.0.0.1::80",
                         "-v", webDir.toAbsolutePath() + ":/usr/share/nginx/html:ro",
                         "nginx:alpine"
                 );
@@ -156,16 +175,26 @@ public class DockerPreviewService {
                 );
             }
 
-            int runExit = runCommand(dockerCmd, 60);
-            if (runExit != 0) {
+            CommandResult runResult = runCommandWithOutput(dockerCmd, 60);
+            if (runResult.exitCode() != 0) {
                 deleteDirectory(tempDir);
                 return new PreviewStatusResponse(
                         id, repoUrl, null, "FAILED", framework,
-                        "Failed to start isolated Docker container."
+                        "Failed to start isolated Docker container: " + runResult.output()
                 );
             }
 
-            String previewUrl = "http://localhost:" + hostPort;
+            int hostPort = resolvePublishedPort(containerName, containerPort);
+            if (hostPort <= 0) {
+                stopContainerOnly(containerName);
+                deleteDirectory(tempDir);
+                return new PreviewStatusResponse(
+                        id, repoUrl, null, "FAILED", framework,
+                        "Container exited before binding preview port. " + getContainerTailLogs(containerName)
+                );
+            }
+
+            String previewUrl = "http://" + previewHost + ":" + hostPort;
             PreviewSession session = new PreviewSession(id, repoUrl, previewUrl, containerName, framework, tempDir);
             sessions.put(id, session);
             persistExecutionStart(id, repoUrl, framework, previewUrl);
@@ -178,7 +207,7 @@ public class DockerPreviewService {
 
             return new PreviewStatusResponse(
                     id, repoUrl, previewUrl, "RUNNING", framework,
-                    "Isolated Docker container started (installing dependencies & booting app — auto-stops in 15 min)."
+                    "Isolated Docker container started (auto-stops in 15 min)."
             );
         } catch (Exception ex) {
             if (tempDir != null) {
@@ -215,10 +244,7 @@ public class DockerPreviewService {
         if (session == null) {
             return new PreviewStatusResponse(previewId, null, null, "STOPPED", null, "Preview already stopped.");
         }
-        try {
-            runCommand(List.of("docker", "rm", "-f", session.containerName()), 20);
-        } catch (Exception ignored) {
-        }
+        stopContainerOnly(session.containerName());
         deleteDirectory(session.workspaceDir());
         persistExecutionStop(previewId);
         return new PreviewStatusResponse(
@@ -239,6 +265,30 @@ public class DockerPreviewService {
             );
         } catch (Exception e) {
             return List.of();
+        }
+    }
+
+    private void stopContainerOnly(String containerName) {
+        try {
+            runCommandWithOutput(List.of("docker", "rm", "-f", containerName), 20);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private int resolvePublishedPort(String containerName, int containerPort) {
+        try {
+            CommandResult res = runCommandWithOutput(
+                    List.of("docker", "port", containerName, containerPort + "/tcp"),
+                    10
+            );
+            if (res.exitCode() != 0 || res.output().isBlank()) {
+                return -1;
+            }
+            String firstLine = res.output().split("\\R")[0].trim();
+            int colonIdx = firstLine.lastIndexOf(':');
+            return colonIdx >= 0 ? Integer.parseInt(firstLine.substring(colonIdx + 1).trim()) : -1;
+        } catch (Exception e) {
+            return -1;
         }
     }
 
@@ -280,7 +330,7 @@ public class DockerPreviewService {
 
     private boolean isDockerAvailable() {
         try {
-            return runCommand(List.of("docker", "info"), 10) == 0;
+            return runCommandWithOutput(List.of("docker", "info"), 10).exitCode() == 0;
         } catch (Exception e) {
             return false;
         }
@@ -288,12 +338,11 @@ public class DockerPreviewService {
 
     private boolean isContainerRunning(String containerName) {
         try {
-            ProcessBuilder pb = new ProcessBuilder("docker", "inspect", "-f", "{{.State.Running}}", containerName);
-            pb.redirectErrorStream(true);
-            Process process = pb.start();
-            String output = new String(process.getInputStream().readAllBytes()).trim();
-            process.waitFor(10, TimeUnit.SECONDS);
-            return "true".equalsIgnoreCase(output);
+            CommandResult res = runCommandWithOutput(
+                    List.of("docker", "inspect", "-f", "{{.State.Running}}", containerName),
+                    10
+            );
+            return "true".equalsIgnoreCase(res.output().trim());
         } catch (Exception e) {
             return false;
         }
@@ -301,20 +350,13 @@ public class DockerPreviewService {
 
     private String getContainerTailLogs(String containerName) {
         try {
-            ProcessBuilder pb = new ProcessBuilder("docker", "logs", "--tail", "8", containerName);
-            pb.redirectErrorStream(true);
-            Process process = pb.start();
-            String output = new String(process.getInputStream().readAllBytes()).trim();
-            process.waitFor(10, TimeUnit.SECONDS);
-            return output.isBlank() ? "" : "Logs: " + output.replaceAll("\\s+", " ");
+            CommandResult res = runCommandWithOutput(
+                    List.of("docker", "logs", "--tail", "8", containerName),
+                    10
+            );
+            return res.output().isBlank() ? "" : "Logs: " + res.output().replaceAll("\\s+", " ");
         } catch (Exception e) {
             return "";
-        }
-    }
-
-    private int findFreePort() throws IOException {
-        try (ServerSocket socket = new ServerSocket(0)) {
-            return socket.getLocalPort();
         }
     }
 
@@ -325,25 +367,23 @@ public class DockerPreviewService {
         ProcessBuilder pb = new ProcessBuilder(command);
         pb.redirectErrorStream(true);
         Process process = pb.start();
-        String output = new String(process.getInputStream().readAllBytes()).trim();
-        boolean finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS);
-        if (!finished) {
-            process.destroyForcibly();
-            return new CommandResult(1, "Timed out after " + timeoutSeconds + "s. " + output);
-        }
-        return new CommandResult(process.exitValue(), output);
-    }
 
-    private int runCommand(List<String> command, int timeoutSeconds) throws IOException, InterruptedException {
-        ProcessBuilder pb = new ProcessBuilder(command);
-        pb.redirectErrorStream(true);
-        Process process = pb.start();
+        CompletableFuture<String> outputFuture = CompletableFuture.supplyAsync(() -> {
+            try {
+                return new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
+            } catch (IOException e) {
+                return "";
+            }
+        });
+
         boolean finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS);
         if (!finished) {
             process.destroyForcibly();
-            return 1;
+            String partial = outputFuture.getNow("");
+            return new CommandResult(1, "Timed out after " + timeoutSeconds + "s. " + partial);
         }
-        return process.exitValue();
+        String output = outputFuture.join();
+        return new CommandResult(process.exitValue(), output);
     }
 
     private void deleteDirectory(Path dir) {
