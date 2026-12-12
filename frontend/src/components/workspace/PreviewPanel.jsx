@@ -5,7 +5,8 @@ import ExecutionLogs from "./ExecutionLogs";
 import {
   startPreview,
   stopPreview,
-  getPreviewStatus
+  getPreviewStatus,
+  getPreviewLogs
 } from "../../services/previewService";
 
 export default function PreviewPanel({ owner, repo }) {
@@ -19,7 +20,7 @@ export default function PreviewPanel({ owner, repo }) {
 
   const addLog = (message) => {
     const time = new Date().toLocaleTimeString();
-    setLogs((prev) => [...prev.slice(-15), { time, message }]);
+    setLogs((prev) => [...prev.slice(-25), { time, message }]);
   };
 
   useEffect(() => {
@@ -48,7 +49,18 @@ export default function PreviewPanel({ owner, repo }) {
     if (!previewId || (status !== "RUNNING" && status !== "BOOTING")) return;
     const timer = setInterval(async () => {
       try {
-        const res = await getPreviewStatus(previewId);
+        const [res, logData] = await Promise.all([
+          getPreviewStatus(previewId),
+          getPreviewLogs(previewId).catch(() => null)
+        ]);
+
+        if (Array.isArray(logData?.logs) && logData.logs.length > 0) {
+          const time = new Date().toLocaleTimeString();
+          setLogs(
+            logData.logs.slice(-25).map((line) => ({ time, message: line }))
+          );
+        }
+
         if (res?.status === "STOPPED") {
           setStatus("STOPPED");
           addLog(res.message || "Container stopped.");
@@ -56,12 +68,13 @@ export default function PreviewPanel({ owner, repo }) {
       } catch {
         // Ignore transient poll errors
       }
-    }, 10000);
+    }, 5000);
     return () => clearInterval(timer);
   }, [previewId, status]);
 
   const handleRun = async () => {
     setIsLaunching(true);
+    setLogs([]);
     addLog(`Starting Docker preview for ${owner}/${repo}...`);
     try {
       const data = await startPreview(repoUrl);
@@ -69,14 +82,20 @@ export default function PreviewPanel({ owner, repo }) {
         setPreviewId(data.previewId);
         setPreviewUrl(data.previewUrl);
         setStatus("BOOTING");
-        addLog(`${data.framework || "App"} container started (${data.previewUrl}). Installing dependencies...`);
+        addLog(
+          `${data.framework || "App"} container started (${data.previewUrl}). Installing dependencies...`
+        );
       } else {
         setStatus("STOPPED");
         addLog(data.message || `Preview status: ${data.status}`);
       }
     } catch (err) {
       setStatus("STOPPED");
-      addLog(err?.response?.data?.message || err?.message || "Failed to start preview.");
+      addLog(
+        err?.response?.data?.message ||
+          err?.message ||
+          "Failed to start preview."
+      );
     } finally {
       setIsLaunching(false);
     }

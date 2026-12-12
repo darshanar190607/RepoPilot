@@ -41,6 +41,14 @@ public class PreviewController {
         return ResponseEntity.ok(dockerPreviewService.stopPreview(id));
     }
 
+    @GetMapping("/{id}/logs")
+    public ResponseEntity<Map<String, Object>> getLogs(@PathVariable String id) {
+        return ResponseEntity.ok(Map.of(
+                "previewId", id,
+                "logs", dockerPreviewService.getLogs(id)
+        ));
+    }
+
     @GetMapping("/history")
     public ResponseEntity<List<Map<String, Object>>> getHistory() {
         return ResponseEntity.ok(dockerPreviewService.getExecutionHistory());

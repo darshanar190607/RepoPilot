@@ -142,6 +142,7 @@ public class DockerPreviewService {
                         "--name", containerName,
                         "--user", "1000:1000",
                         "--memory=1024m", "--cpus=1", "--pids-limit=256",
+                        "--cap-drop=ALL",
                         "--security-opt=no-new-privileges",
                         "-e", "PORT=5173",
                         "-e", "HOST=0.0.0.0",
@@ -255,6 +256,25 @@ public class DockerPreviewService {
                 session.framework(),
                 "Container stopped and workspace cleaned up."
         );
+    }
+
+    public List<String> getLogs(String previewId) {
+        PreviewSession session = sessions.get(previewId);
+        if (session == null) {
+            return List.of();
+        }
+        try {
+            CommandResult res = runCommandWithOutput(
+                    List.of("docker", "logs", "--tail", "50", session.containerName()),
+                    10
+            );
+            if (res.output().isBlank()) {
+                return List.of();
+            }
+            return res.output().lines().toList();
+        } catch (Exception e) {
+            return List.of();
+        }
     }
 
     public List<Map<String, Object>> getExecutionHistory() {

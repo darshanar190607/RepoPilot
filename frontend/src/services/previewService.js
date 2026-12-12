@@ -14,3 +14,8 @@ export const getPreviewStatus = async (previewId) => {
   const response = await api.get(`/preview/${previewId}/status`);
   return response.data;
 };
+
+export const getPreviewLogs = async (previewId) => {
+  const response = await api.get(`/preview/${previewId}/logs`);
+  return response.data;
+};
