@@ -14,6 +14,76 @@
 
 ---
 
+## Project Structure & Why It Is Organized This Way
+
+```text
+RepoPilot/
+├── backend/                # Spring Boot 4.2.0 (Java 21) REST API & AI/Docker orchestration
+│   └── src/main/java/com/repomind/backend/
+│       ├── config/         # Spring Beans for AI client, GitHub RestClient, and CORS
+│       ├── controller/     # Thin REST controllers handling HTTP routing & validation
+│       ├── dto/            # Request/response payloads decoupled from DB entities
+│       ├── exception/      # Custom exceptions & GlobalExceptionHandler for uniform API errors
+│       ├── model/          # JPA entities mapped to Supabase PostgreSQL tables
+│       ├── repository/     # Spring Data JPA interfaces for DB queries & caching
+│       └── service/        # Core business logic (GitHub, filtering, AI, Docker previews)
+├── frontend/               # React 19 + Vite + Tailwind CSS v4 SPA
+│   └── src/
+│       ├── pages/          # Route-level views (Dashboard, Analyze, Architecture, LivePreview, History, Workspace, Settings)
+│       ├── components/     # Reusable UI modules grouped by domain (analysis, architecture, dashboard, preview, workspace, layout)
+│       ├── services/       # Axios API clients cleanly separated from UI components
+│       ├── hooks/          # Custom React hooks (useRepositoryAnalysis, useTheme)
+│       ├── context/        # React Context providers (ThemeContext)
+│       └── utils/          # Shared formatting & helper functions
+├── infrastrucuture/        # SQL schemas (day7_schema.sql) for Supabase PostgreSQL
+└── postman/                # API collections for manual endpoint testing
+```
+
+**Why this structure?**
+- **Layered Backend (`controller → service → repository`):** Keeps HTTP handling, business logic, and database access cleanly separated so each layer can be unit-tested independently.
+- **DTOs vs. Entities:** `dto/` objects define the exact API contract and AI JSON schema without exposing internal JPA entities (`model/`) or database schema details.
+- **Domain-Grouped Frontend:** Grouping components by feature (`analysis/`, `preview/`, `workspace/`, `dashboard/`) and isolating HTTP calls in `services/` keeps React pages clean and maintainable.
+
+---
+
+## Important Concepts & Why They Are Used
+
+### 1. Repository Ingestion & Smart File Filtering
+- **Where:** `GitHubClientService`, `FileFilteringService`, `CodeExtractionService`, `RepositoryIngestionService`
+- **Why:** Repositories contain lockfiles, binaries, images, `node_modules`, and build artifacts that waste bandwidth and confuse AI models. `FileFilteringService` strips non-source/oversized files upfront so only meaningful code and config files are extracted.
+
+### 2. Token-Budgeted AI Context Preparation
+- **Where:** `ContextPreparationService`, `RepositoryContextBuilder`
+- **Why:** LLMs have finite context windows and token limits. Instead of sending an entire repository blindly, RepoMind prioritizes key files (manifests, configs, entry points, core modules) within a strict token budget so the AI produces accurate architectural insights without truncation errors.
+
+### 3. OpenAI-Compatible Spring AI with Cloudflare Workers AI
+- **Where:** `AIConfig`, `RepositoryAnalysisAIService`, `application.properties`
+- **Why:** Spring AI's `spring-ai-starter-model-openai` is pointed at Cloudflare Workers AI's OpenAI-compatible endpoint (`@cf/meta/llama-3.3-70b-instruct-fp8-fast`). Using a low temperature (`0.2`) and structured output DTOs (`RepositoryAnalysisResult`, `TechStackDTO`, `ArchitectureDTO`, `ApiEndpointDTO`, `InterviewQuestionDTO`) ensures deterministic, machine-readable JSON for the frontend charts and Mermaid diagrams.
+
+### 4. PostgreSQL `JSONB` Persistence & Analysis Caching
+- **Where:** `RepositoryEntity`, `RepoAnalysis`, `RepositoryAnalysisService`, `infrastrucuture/day7_schema.sql`
+- **Why:** AI analysis is relatively slow and expensive. Persisting results in Supabase PostgreSQL (`app.repositories` + `app.repo_analyses` with a `JSONB` column) lets RepoMind store rich, nested analysis reports without rigid schema migrations for every AI field, while returning cached results immediately on repeat requests.
+
+### 5. Isolated Docker Live Previews
+- **Where:** `DockerPreviewService`, `PreviewController`
+- **Why:** Running untrusted GitHub repositories directly on the host machine is a security and stability risk. `DockerPreviewService` solves this with:
+  - **Shallow Git Clones (`--depth 1 --filter=blob:limit=10m`):** Downloads only the latest snapshot and skips large blobs for fast startup.
+  - **Framework Auto-Detection:** Inspects up to depth 2 for `package.json` (Next.js / Vite / React on `node:20-alpine`) or `index.html` (Static HTML served read-only via `nginx:alpine`).
+  - **Container Hardening & Resource Limits:** Runs Node as non-root (`--user 1000:1000`), drops Linux capabilities (`--cap-drop=ALL`, `--security-opt=no-new-privileges`), caps CPU/RAM/PIDs (`--memory`, `--cpus`, `--pids-limit`), and binds only to `127.0.0.1` on an ephemeral host port.
+  - **Shared NPM Cache Volume (`repomind-npm-cache`):** Reuses downloaded packages across previews to speed up `npm install` / `npm ci`.
+  - **Deadlock-Free Process Execution (`runCommandWithOutput`):** Merges `stderr` into `stdout` and drains the output stream asynchronously via `CompletableFuture` while `process.waitFor(timeout)` runs—preventing OS pipe buffer deadlocks.
+  - **Automatic Lifecycle Cleanup:** Tracks active sessions in a `ConcurrentHashMap`, auto-stops containers after 15 minutes via `ScheduledExecutorService`, cleans up all containers on app exit (`@PreDestroy`), and recursively deletes temp workspaces bottom-up (`Files.walk` sorted with `Comparator.reverseOrder()` so child files are deleted before parent directories).
+
+### 6. Global Exception Handling & Input Validation
+- **Where:** `GlobalExceptionHandler`, `GitHubApiException`, Jakarta `@Valid` annotations
+- **Why:** Invalid GitHub URLs, missing repositories, or upstream API failures are caught centrally and returned as consistent, structured error responses that the React frontend can display cleanly.
+
+### 7. Frontend Vite Proxy & Backend CORS
+- **Where:** `frontend/vite.config.js`, `CorsConfig.java`
+- **Why:** Proxying `/api` in Vite to `http://localhost:8080` avoids cross-origin friction during local development, while `CorsConfig` allows controlled cross-origin requests when the frontend and backend run on separate origins.
+
+---
+
 ## Day-by-Day Progress (Day 1 – Day 7)
 
 ### Day 1 — Project Foundation & GitHub Integration Setup
