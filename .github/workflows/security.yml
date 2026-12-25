@@ -50,6 +50,7 @@ jobs:
           scanners: vuln,misconfig
           severity: CRITICAL
           exit-code: "1"
+          trivy-args: "--offline-scan"
 
   npm-audit:
     name: Frontend Dependency Audit
