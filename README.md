@@ -131,6 +131,16 @@ RepoPilot/
 - **Frontend History & Details:**
   - Connected `History.jsx` and `RecentAnalyses.jsx` to `/architecture?id={id}` so refreshing the Analysis Details view reloads the exact persisted analysis from `/api/v1/analysis/{id}`.
 
+### Day 10 — Security Scanning & Dependency Analysis
+- **Dependency Vulnerability Scanner:** `NpmScanner`, `MavenScanner`, `PythonScanner`, and `VulnerabilityService` query OSV.dev (`/v1/querybatch`, `/v1/vulns/{id}`) for `package-lock.json`, `package.json`, `pom.xml`, and `requirements.txt`.
+- **Secret & Config Scanners:** `SecretPatternScanner` (with mandatory secret masking and entropy checks) and `DockerConfigScanner` (Dockerfile, `docker-compose`, Kubernetes YAML, `.gitignore`, Terraform).
+- **Risk Scoring & Persistence:** `RiskScoringService` (weighted 0–100 score), `SecurityAnalysisService`, `SecurityController` (`/api/v1/security/*`), `infrastrucuture/day10_schema.sql`, and `SecurityDashboard.jsx`.
+
+### Day 11 — Automated Testing & Performance Intelligence
+- **Framework Detection & Isolated Execution:** `TestFrameworkDetector` (JUnit, Vitest, Jest, Pytest) and `DockerTestExecutionService` (`--network=none`, non-root `1000:1000`, CPU/RAM limits, 5-minute timeout, automatic cleanup).
+- **Result Parsing, Performance & AI Analysis:** `TestResultParser` (JUnit XML + console, Pytest, Jest, Vitest), `TestPerformanceAnalyzer`, and `AITestFailureAnalyzer` (using Spring AI `ChatClient`).
+- **Persistence, API & UI:** `infrastrucuture/day11_schema.sql`, `TestingRunRepository`, `TestingController` (`/api/v1/testing/*`), and `TestingCenter.jsx` (`/testing`).
+
 ---
 
 ## Backend API Endpoints

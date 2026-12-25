@@ -5,6 +5,8 @@ import {
   MonitorPlay,
   History,
   Network,
+  ShieldAlert,
+  FlaskConical,
   Settings,
   Code2,
   ArrowRight,
@@ -18,6 +20,8 @@ const navigation = [
   { name: "Live Preview", path: "/live-preview", icon: MonitorPlay },
   { name: "History", path: "/history", icon: History },
   { name: "Architecture", path: "/architecture", icon: Network },
+  { name: "Security", path: "/security", icon: ShieldAlert },
+  { name: "Testing", path: "/testing", icon: FlaskConical },
   { name: "Settings", path: "/settings", icon: Settings }
 ];
 
