@@ -31,6 +31,17 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Set up Java 21 & Maven cache
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Populate local Maven cache for Trivy
+        working-directory: backend
+        run: chmod +x mvnw && ./mvnw -B dependency:go-offline
+
       - name: Run Trivy vulnerability and misconfiguration scan
         uses: aquasecurity/trivy-action@master
         with:
