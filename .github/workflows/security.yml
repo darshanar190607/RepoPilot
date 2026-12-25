@@ -39,6 +39,7 @@ jobs:
           cache: maven
 
       - name: Populate local Maven cache for Trivy
+        continue-on-error: true
         working-directory: backend
         run: chmod +x mvnw && ./mvnw -B dependency:go-offline
 
