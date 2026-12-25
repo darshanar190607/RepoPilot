@@ -141,6 +141,13 @@ RepoPilot/
 - **Result Parsing, Performance & AI Analysis:** `TestResultParser` (JUnit XML + console, Pytest, Jest, Vitest), `TestPerformanceAnalyzer`, and `AITestFailureAnalyzer` (using Spring AI `ChatClient`).
 - **Persistence, API & UI:** `infrastrucuture/day11_schema.sql`, `TestingRunRepository`, `TestingController` (`/api/v1/testing/*`), and `TestingCenter.jsx` (`/testing`).
 
+### Day 12 — CI/CD, Containerization & Quality Gate Automation
+- **GitHub Actions Workflows (`.github/workflows/`):**
+  - `ci.yml`: Runs backend unit tests, Maven JAR packaging, optional SonarQube Quality Gate (`-Dsonar.qualitygate.wait=true` when `SONAR_TOKEN` and `SONAR_HOST_URL` secrets are set), and frontend `npm run lint` + `npm run build`.
+  - `security.yml`: Runs Gitleaks secret detection, Trivy filesystem/misconfiguration scanning (`CRITICAL,HIGH`), and `npm audit --audit-level=high`.
+  - `docker-publish.yml`: Builds and pushes `repomind-backend` and `repomind-frontend` multi-stage Docker images to GitHub Container Registry (`ghcr.io`).
+- **Containerization:** Multi-stage non-root `backend/Dockerfile`, Nginx-served `frontend/Dockerfile` (+ `frontend/nginx.conf`), and root `docker-compose.yml`.
+
 ---
 
 ## Backend API Endpoints
@@ -177,3 +184,9 @@ npm install
 npm run dev
 ```
 Runs on `http://localhost:5173` (proxies `/api` to `http://localhost:8080`).
+
+### 3. Full Stack via Docker Compose
+```powershell
+docker compose up --build
+```
+Starts `repomind-backend` (`8080`) with `/actuator/health` check and `repomind-frontend` (`5173`).
